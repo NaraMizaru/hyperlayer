@@ -1,0 +1,16 @@
+{
+  "name": "hyperlayer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "build:runtime": "bun run --cwd packages/core build:runtime",
+    "build:studio": "bun run --cwd packages/studio build",
+    "build": "bun run build:runtime && bun run build:studio",
+    "typecheck": "bunx tsc --noEmit"
+  }
+}
