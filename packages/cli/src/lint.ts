@@ -85,11 +85,11 @@ export function lintProject(projectDir: string): LintReport {
   const validatePhotoSrc = (src: string, target: string, file: string) => {
     if (isRemoteUrl(src)) {
       issues.push({
-        severity: "error",
-        code: "REMOTE_PHOTO_URL",
+        severity: "warning",
+        code: "REMOTE_PHOTO_URL_WARNING",
         file,
         target,
-        message: `Remote photo URL "${src}" is not allowed in HyperLayer MVP. Download it into assets/.`,
+        message: `Remote photo URL "${src}" is proxied and cached via /__hyperlayer/proxy. Save locally in assets/ for permanent offline builds.`,
       });
       return;
     }

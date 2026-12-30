@@ -2,7 +2,7 @@ import type { CropParams, PartialGradeParams, PhotoOverride, ProjectConfig } fro
 import { resolveGrade } from "./presets";
 import { parseCubeLut, type CubeLut } from "./cube-lut";
 import { SharedGradeRenderer } from "./renderer";
-import { validatePhotoSource } from "./runtime-helpers";
+import { resolveEffectivePhotoUrl, validatePhotoSource } from "./runtime-helpers";
 
 declare global {
   interface Window {
@@ -194,9 +194,10 @@ class HyperLayerPhotoElement extends HTMLElement {
 
     try {
       validatePhotoSource(src);
-      if (this.loadedSrc !== src || !this.image) {
-        this.image = await loadImage(src);
-        this.loadedSrc = src;
+      const effectiveUrl = resolveEffectivePhotoUrl(src);
+      if (this.loadedSrc !== effectiveUrl || !this.image) {
+        this.image = await loadImage(effectiveUrl);
+        this.loadedSrc = effectiveUrl;
       }
 
       const rect = this.getBoundingClientRect();

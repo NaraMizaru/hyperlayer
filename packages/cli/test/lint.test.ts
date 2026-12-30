@@ -85,7 +85,7 @@ describe("lintProject", () => {
       expect(report.ok).toBe(false);
       const codes = new Set(report.issues.map((i) => i.code));
       expect(codes.has("MISSING_PHOTO_ID")).toBe(true);
-      expect(codes.has("REMOTE_PHOTO_URL")).toBe(true);
+      expect(codes.has("REMOTE_PHOTO_URL_WARNING")).toBe(true);
       expect(codes.has("DUPLICATE_PHOTO_ID")).toBe(true);
       expect(codes.has("MISSING_PHOTO_FILE")).toBe(true);
       expect(codes.has("INVALID_LUT")).toBe(true);

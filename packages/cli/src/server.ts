@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import {
   existsSync,
+  mkdirSync,
   readFileSync,
   readdirSync,
   writeFileSync,
@@ -9,10 +10,12 @@ import {
   watch,
   type FSWatcher,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import { extname, join, relative, resolve, sep } from "node:path";
 import {
   parseProjectConfig,
   BUILTIN_PRESETS,
+  GradeSchema,
   type PartialGradeParams,
   type ProjectConfig,
 } from "@hyperlayer/core";
@@ -61,6 +64,36 @@ const MIME_TYPES: Record<string, string> = {
 
 function getMimeType(filePath: string): string {
   return MIME_TYPES[extname(filePath).toLowerCase()] ?? "application/octet-stream";
+}
+
+export function isAllowedRemoteUrl(rawUrl: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    host === "localhost" ||
+    host === "::1" ||
+    host === "0.0.0.0" ||
+    host.endsWith(".local") ||
+    host.startsWith("127.") ||
+    host.startsWith("10.") ||
+    host.startsWith("192.168.") ||
+    host.startsWith("169.254.")
+  ) {
+    return false;
+  }
+  const m172 = /^172\.(\d+)\./.exec(host);
+  if (m172) {
+    const second = Number(m172[1]);
+    if (second >= 16 && second <= 31) return false;
+  }
+  return true;
 }
 
 export function resolveSafeProjectPath(projectDir: string, requestPath: string): string | null {
@@ -189,6 +222,70 @@ export function createStudioServer(options: StudioServerOptions) {
       "content-type": "application/javascript; charset=utf-8",
       "cache-control": "no-store",
     });
+  });
+
+  app.get("/__hyperlayer/proxy", async (c) => {
+    const rawUrl = c.req.query("url");
+    if (!rawUrl || !isAllowedRemoteUrl(rawUrl)) {
+      return c.json({ error: "Invalid or disallowed remote URL" }, 400);
+    }
+    const cacheDir = join(projectDir, ".hyperlayer", "cache");
+    const hash = createHash("sha256").update(rawUrl).digest("hex").slice(0, 24);
+    const metaPath = join(cacheDir, `${hash}.meta.json`);
+    const binPath = join(cacheDir, `${hash}.bin`);
+
+    if (existsSync(binPath) && existsSync(metaPath)) {
+      try {
+        const meta = JSON.parse(readFileSync(metaPath, "utf8")) as { contentType?: string };
+        return c.body(readFileSync(binPath), 200, {
+          "content-type": meta.contentType ?? "application/octet-stream",
+          "cache-control": "public, max-age=86400",
+        });
+      } catch {
+        // Fall through to re-fetch if cache entry is corrupt.
+      }
+    }
+
+    try {
+      const upstream = await fetch(rawUrl);
+      if (!upstream.ok) {
+        return c.json({ error: `Upstream returned HTTP ${upstream.status}` }, 502);
+      }
+      const contentType = upstream.headers.get("content-type") ?? "image/jpeg";
+      const bytes = new Uint8Array(await upstream.arrayBuffer());
+      mkdirSync(cacheDir, { recursive: true });
+      writeFileSync(binPath, bytes);
+      writeFileSync(metaPath, JSON.stringify({ url: rawUrl, contentType }), "utf8");
+      return c.body(bytes, 200, {
+        "content-type": contentType,
+        "cache-control": "public, max-age=86400",
+      });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 502);
+    }
+  });
+
+  app.post("/api/presets", async (c) => {
+    try {
+      const body = (await c.req.json()) as { name?: string; grade?: unknown };
+      const name = (body.name ?? "").trim().toLowerCase();
+      if (!/^[a-z0-9][a-z0-9-_]{0,48}$/.test(name)) {
+        return c.json({ error: "Preset name must match [a-z0-9-_]+" }, 400);
+      }
+      const parsedGrade = GradeSchema.parse(body.grade ?? {});
+      const { preset: _ignoredPreset, ...gradeValues } = parsedGrade;
+      const presetsDir = join(projectDir, "assets", "presets");
+      mkdirSync(presetsDir, { recursive: true });
+      writeFileSync(
+        join(presetsDir, `${name}.json`),
+        JSON.stringify(gradeValues, null, 2) + "\n",
+        "utf8"
+      );
+      const externalPresets = discoverExternalPresets(projectDir);
+      return c.json({ name, presets: { ...BUILTIN_PRESETS, ...externalPresets } });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
   });
 
   app.get("/composition/*", (c) => {

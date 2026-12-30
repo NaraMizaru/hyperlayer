@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createStudioServer, resolveSafeProjectPath, startStudioHttpServer } from "../src/server";
+import { createStudioServer, isAllowedRemoteUrl, resolveSafeProjectPath, startStudioHttpServer } from "../src/server";
 
 describe("studio server", () => {
   test("blocks path traversal outside project directory", () => {
@@ -90,6 +90,49 @@ describe("studio server", () => {
         server.stop(true);
         studio.close();
       }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("isAllowedRemoteUrl blocks private/loopback addresses and non-HTTP schemes", () => {
+    expect(isAllowedRemoteUrl("https://images.unsplash.com/photo.jpg")).toBe(true);
+    expect(isAllowedRemoteUrl("http://example.com/a.png")).toBe(true);
+    expect(isAllowedRemoteUrl("http://localhost:3000/secret.png")).toBe(false);
+    expect(isAllowedRemoteUrl("http://127.0.0.1/secret.png")).toBe(false);
+    expect(isAllowedRemoteUrl("http://192.168.1.10/a.png")).toBe(false);
+    expect(isAllowedRemoteUrl("http://10.0.0.1/a.png")).toBe(false);
+    expect(isAllowedRemoteUrl("http://169.254.169.254/latest/meta-data")).toBe(false);
+    expect(isAllowedRemoteUrl("file:///etc/passwd")).toBe(false);
+  });
+
+  test("POST /api/presets validates slug name, saves JSON preset, and rejects traversal", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hl-preset-"));
+    try {
+      writeFileSync(join(dir, "hyperlayer.json"), JSON.stringify({ name: "t", canvas: { width: 400, height: 400 } }));
+      writeFileSync(join(dir, "index.html"), "<html><body></body></html>");
+      const { app, close } = createStudioServer({ projectDir: dir, runtimeJsPath: join(dir, "rt.js") });
+
+      const bad = await app.request("/api/presets", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "../evil", grade: { exposure: 0.2 } }),
+      });
+      expect(bad.status).toBe(400);
+
+      const good = await app.request("/api/presets", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "warm-dusk", grade: { exposure: 0.2, grain: 0.35 } }),
+      });
+      expect(good.status).toBe(200);
+      const body = await good.json();
+      expect(body.presets["warm-dusk"]).toEqual({ exposure: 0.2, grain: 0.35 });
+      expect(JSON.parse(readFileSync(join(dir, "assets", "presets", "warm-dusk.json"), "utf8"))).toEqual({
+        exposure: 0.2,
+        grain: 0.35,
+      });
+      close();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

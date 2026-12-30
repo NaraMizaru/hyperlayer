@@ -1,16 +1,23 @@
 import { describe, expect, test } from "bun:test";
-import { validatePhotoSource, hashSeed } from "../src/runtime-helpers";
+import { resolveEffectivePhotoUrl, validatePhotoSource, hashSeed } from "../src/runtime-helpers";
 
 describe("runtime helpers", () => {
-  test("rejects remote HTTP(S) and protocol-relative photo URLs", () => {
-    expect(() => validatePhotoSource("https://example.com/a.jpg")).toThrow(/remote/i);
-    expect(() => validatePhotoSource("http://example.com/a.jpg")).toThrow(/remote/i);
-    expect(() => validatePhotoSource("//cdn.example.com/a.jpg")).toThrow(/remote/i);
-  });
-
-  test("allows local relative asset paths", () => {
+  test("allows local relative and public HTTP(S) photo URLs while rejecting non-http schemes", () => {
     expect(() => validatePhotoSource("assets/portrait.jpg")).not.toThrow();
     expect(() => validatePhotoSource("./photos/01.png")).not.toThrow();
+    expect(() => validatePhotoSource("https://images.unsplash.com/photo-1.jpg")).not.toThrow();
+    expect(() => validatePhotoSource("http://example.com/a.jpg")).not.toThrow();
+    expect(() => validatePhotoSource("file:///etc/passwd")).toThrow(/unsupported/i);
+  });
+
+  test("routes remote URLs through same-origin proxy to prevent WebGL2 CORS taint", () => {
+    expect(resolveEffectivePhotoUrl("assets/portrait.jpg")).toBe("assets/portrait.jpg");
+    expect(resolveEffectivePhotoUrl("https://images.unsplash.com/photo-1.jpg")).toBe(
+      "/__hyperlayer/proxy?url=https%3A%2F%2Fimages.unsplash.com%2Fphoto-1.jpg"
+    );
+    expect(resolveEffectivePhotoUrl("//cdn.example.com/a.jpg")).toBe(
+      "/__hyperlayer/proxy?url=https%3A%2F%2Fcdn.example.com%2Fa.jpg"
+    );
   });
 
   test("hashSeed produces deterministic float for identical photo id", () => {

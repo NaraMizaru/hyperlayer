@@ -1,10 +1,23 @@
+export function isRemotePhotoUrl(src: string): boolean {
+  const trimmed = src.trim();
+  return /^https?:\/\//i.test(trimmed) || trimmed.startsWith("//");
+}
+
 export function validatePhotoSource(src: string): void {
   const trimmed = src.trim();
-  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("//")) {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
     throw new Error(
-      `Remote photo URLs are not allowed in HyperLayer MVP ("${trimmed}"). Download the asset into assets/ for deterministic offline rendering.`
+      `Unsupported photo URL scheme ("${trimmed}"). Use a local asset path or http(s) URL.`
     );
   }
+}
+
+/** Route remote HTTP(S) photo URLs through same-origin Hono proxy to avoid WebGL2 CORS taint. */
+export function resolveEffectivePhotoUrl(src: string): string {
+  const trimmed = src.trim();
+  if (!isRemotePhotoUrl(trimmed)) return trimmed;
+  const absolute = trimmed.startsWith("//") ? `https:${trimmed}` : trimmed;
+  return `/__hyperlayer/proxy?url=${encodeURIComponent(absolute)}`;
 }
 
 /** Deterministic float seed in [0, 1000) derived from an element id via FNV-1a. */
