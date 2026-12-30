@@ -9,10 +9,10 @@ You write a composition with plain HTML, native CSS, and SVG, drop your photos i
 - **Plain web compositions:** Each project is a folder with `index.html`, `style.css`, `hyperlayer.json`, and `assets/`. No bundler or Tailwind build step is required for the composition itself.
 - **WebGL2 color grading (`<hl-photo>`):** Supports exposure, contrast, temperature, tint, highlights, shadows, saturation, 3-way lift/gamma/gain, 3D `.cube` LUTs (assumed sRGB input), halation, vignette, and deterministic film grain. A single shared offscreen WebGL2 context blits to each element's 2D canvas so contact sheets with 24–36 frames won't hit Chromium's per-page WebGL context limit.
 - **Two modes:**
-  - `hyperlayer render` runs headless Chromium via `playwright-core` and exports PNG, JPG, or WebP.
-  - `hyperlayer studio` starts a local Hono server on port `5768` with WebSocket live-reload and a React UI for framing, grading, before/after comparison (hold `Space`), and export.
+  - `hyperlayer render` runs headless Chromium via `playwright-core` and exports PNG, JPG, or WebP. For seamless carousels or long strips, it can auto-slice a single canvas into numbered files with `output.slices` or `--slices <n>`.
+  - `hyperlayer studio` starts a local Hono server on port `5768` with WebSocket live-reload and a React UI for framing, grading, before/after comparison (hold `Space`), non-rendered carousel slice guides, and export.
 - **Non-destructive edits:** Studio writes crop and color-grading overrides to `hyperlayer.json` keyed by each `<hl-photo>` element's `id`, so it leaves your HTML and CSS alone.
-- **Agent skills:** Ships with built-in skills in `skills/` (`hyperlayer` and `kodak-portra-400`). Supports both full template skills and guideline/reference-only skills (just `SKILL.md` or `skills.md` plus `references/`).
+- **Agent skills:** Ships with built-in skills in `skills/` (`hyperlayer`, `ig-frame`, `reverse-reference`, `type-overlay`, `color-grading`, and `kodak-portra-400`). Supports full templates, guideline-only skills (`SKILL.md` or `skills.md` plus `references/`), and image references (`references/*.png|jpg|webp`).
 
 ## Requirements
 
@@ -65,8 +65,9 @@ hyperlayer init [dir] [--skill <nameOrPath>] [--target auto|all|claude|agents|cu
 # Open the local Studio UI (default port: 5768)
 hyperlayer studio [dir] [--port 5768] [--no-open]
 
-# Export an image headlessly via Chromium
-hyperlayer render [dir] [-o out.png] [--format png|jpg|webp] [--scale 2] [--quality 95]
+# Export an image (or auto-slice a carousel into numbered frames) headlessly via Chromium
+# An explicit -o resolves relative to your cwd; omitting it uses output.path relative to [dir]
+hyperlayer render [dir] [-o out.png] [--format png|jpg|webp] [--scale 2] [--quality 95] [--slices <n>]
 
 # List built-in skills in this repo
 hyperlayer skill list
@@ -79,12 +80,16 @@ hyperlayer skill add <nameOrPath> [--global] [--target auto|all|claude|agents|cu
 
 This repo keeps its built-in skills inside `skills/` as the source of truth:
 
-- `skills/hyperlayer/` teaches AI coding agents the composition format, `<hl-photo>` attributes, grading rules, and CLI workflow.
+- `skills/hyperlayer/` teaches AI coding agents the composition format, `<hl-photo>` attributes, grading rules, `output.slices`, and CLI workflow.
+- `skills/ig-frame/` covers Instagram ratios (`3:4`, `4:5`, `1:1`, `1.91:1`, `9:16`), profile grid safe zones, and seamless panoramic carousels with `output.slices`.
+- `skills/reverse-reference/` walks multimodal agents through analyzing a reference image (PNG, JPG, or WebP), recreating its layout and WebGL2 mood in code, comparing the render side-by-side, and optionally saving the result as a reusable skill.
+- `skills/type-overlay/` adds headlines, analog camera date stamps, EXIF strips, and die-cut sticker badges without covering the subject.
+- `skills/color-grading/` gives concrete WebGL2 shader starting recipes (Portra 400, CineStill 800T, Ilford HP5, flash street mono, moody night, clean editorial) and `.cube` LUT guidance.
 - `skills/kodak-portra-400/` includes a 35mm/120 contact sheet template, SVG sprocket holes, edge markings, and a `portra-400.json` grading preset.
 
 When you run `hyperlayer init` or `hyperlayer skill add` inside a user project, HyperLayer installs skills into the folders each agent reads. With the default `--target auto`, it installs to both `.claude/skills/` and `.agents/skills/` (plus `.cursor`, `.windsurf`, `.codex`, or `.github` if those folders already exist in the directory).
 
-Skills do not need a `template/` directory. If a skill only contains `SKILL.md` (or `skills.md`) and a `references/` folder, `hyperlayer init --skill <path>` sets up a blank canvas, copies any `presets/` or `assets/`, records the skill name in `hyperlayer.json`, and installs the docs so your agent can build the layout from scratch.
+Skills do not need a `template/` directory. If a skill only contains `SKILL.md` (or `skills.md`) and a `references/` folder (markdown, images, or both), `hyperlayer init --skill <path>` sets up a blank canvas, copies any `presets/` or `assets/`, records the skill name in `hyperlayer.json`, and installs the docs so your agent can build the layout from scratch.
 
 ## Project structure
 
@@ -92,10 +97,10 @@ Skills do not need a `template/` directory. If a skill only contains `SKILL.md` 
 hyperlayer/
 ├── packages/
 │   ├── core/      # Zod schema, grade presets, .cube LUT parser, WebGL2 renderer, <hl-photo> runtime
-│   ├── cli/       # Hono server, WebSocket live-reload, playwright-core renderer, CLI & skill commands
-│   └── studio/    # React + Vite + Tailwind web UI
-├── skills/        # Built-in source skills (hyperlayer, kodak-portra-400)
-└── docs/          # Design spec and implementation plan
+│   ├── cli/       # Hono server, WebSocket live-reload, playwright-core renderer, auto-slicing, CLI & skill commands
+│   └── studio/    # React + Vite + Tailwind web UI with slice guide overlay
+├── skills/        # Built-in source skills (hyperlayer, ig-frame, reverse-reference, type-overlay, color-grading, kodak-portra-400)
+└── docs/          # Design specs and implementation plans
 ```
 
 ## Notes on MVP limits
