@@ -5,6 +5,19 @@
     "": {
       "name": "hyperlayer",
     },
+    "packages/cli": {
+      "name": "@hyperlayer/cli",
+      "version": "0.1.0",
+      "bin": {
+        "hyperlayer": "./src/bin.ts",
+      },
+      "dependencies": {
+        "@hyperlayer/core": "workspace:*",
+        "commander": "^12.1.0",
+        "hono": "^4.6.0",
+        "playwright-core": "^1.49.0",
+      },
+    },
     "packages/core": {
       "name": "@hyperlayer/core",
       "version": "0.1.0",
@@ -14,7 +27,15 @@
     },
   },
   "packages": {
+    "@hyperlayer/cli": ["@hyperlayer/cli@workspace:packages/cli"],
+
     "@hyperlayer/core": ["@hyperlayer/core@workspace:packages/core"],
+
+    "commander": ["commander@12.1.0", "", {}, "sha512-Vw8qHK3bZM9y/P10u3Vib8o/DdkvA2OtPtZvD871QKjy74Wj1WSKFILMPRPSdUSx5RFK1arlJzEtA4PkFgnbuA=="],
+
+    "hono": ["hono@4.13.28", "", {}, "sha512-LasKPaq2ZPkVTAOZj374th7lD1UXJx3Pl6dBmGzMi1KAoLd9JIiRABP8mlA3oKKF5JQmVD3EtBMUjVY6CtCwtw=="],
+
+    "playwright-core": ["playwright-core@1.66.1", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg=="],
 
     "zod": ["zod@3.25.76", "", {}, "sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ=="],
   }
