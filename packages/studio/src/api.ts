@@ -16,6 +16,7 @@ export interface RenderPayload {
 
 export interface RenderResult {
   path: string;
+  paths?: string[];
   width: number;
   height: number;
   durationMs: number;

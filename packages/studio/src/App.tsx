@@ -189,6 +189,7 @@ export default function App() {
         <CanvasViewport
           width={config.canvas.width}
           height={config.canvas.height}
+          slices={config.output.slices}
           reloadKey={reloadKey}
           selectedId={selectedId}
           cropMode={cropMode}

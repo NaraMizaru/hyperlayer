@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Crop, Grid, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
-import type { CropParams } from "@hyperlayer/core";
+import { Crop, Grid, Maximize2, Scissors, ZoomIn, ZoomOut } from "lucide-react";
+import type { CropParams, SlicesConfig } from "@hyperlayer/core";
 
 interface CanvasViewportProps {
   width: number;
   height: number;
+  slices?: SlicesConfig;
   reloadKey: number;
   selectedId: string | null;
   cropMode: boolean;
@@ -18,6 +19,7 @@ interface CanvasViewportProps {
 export function CanvasViewport({
   width,
   height,
+  slices,
   reloadKey,
   selectedId,
   cropMode,
@@ -31,7 +33,9 @@ export function CanvasViewport({
   const [zoom, setZoom] = useState(0.5);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [checker, setChecker] = useState(false);
+  const [showSlices, setShowSlices] = useState(true);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const hasSlices = Boolean(slices && slices.count > 1);
 
   const fitToScreen = () => {
     const el = containerRef.current;
@@ -126,6 +130,34 @@ export function CanvasViewport({
             style={{ width, height, pointerEvents: cropMode ? "none" : "auto" }}
             className="border-0 block"
           />
+          {hasSlices && showSlices && slices && (
+            <div className="pointer-events-none absolute inset-0">
+              {Array.from({ length: slices.count }).map((_, i) => {
+                const isVert = slices.direction === "vertical";
+                const pct = 100 / slices.count;
+                const style: React.CSSProperties = isVert
+                  ? { top: `${i * pct}%`, height: `${pct}%`, left: 0, right: 0 }
+                  : { left: `${i * pct}%`, width: `${pct}%`, top: 0, bottom: 0 };
+                return (
+                  <div
+                    key={i}
+                    style={style}
+                    className={`absolute ${
+                      i > 0
+                        ? isVert
+                          ? "border-t-2 border-dashed border-amber-400/80"
+                          : "border-l-2 border-dashed border-amber-400/80"
+                        : ""
+                    }`}
+                  >
+                    <span className="inline-block m-2 px-1.5 py-0.5 rounded bg-amber-500/90 text-zinc-950 font-mono text-[11px] font-bold shadow">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {cropMode && selectedId && (
             <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
               <span className="px-2.5 py-1 rounded bg-amber-500 text-zinc-950 text-[11px] font-semibold shadow">
@@ -158,6 +190,20 @@ export function CanvasViewport({
         </div>
 
         <div className="flex items-center gap-2">
+          {hasSlices && slices && (
+            <button
+              onClick={() => setShowSlices((s) => !s)}
+              className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                showSlices
+                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                  : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+              }`}
+              title="Toggle carousel slice guides"
+            >
+              <Scissors className="w-3 h-3" />
+              <span>{slices.count} slices</span>
+            </button>
+          )}
           <button
             onClick={onToggleCropMode}
             disabled={!selectedId}

@@ -100,7 +100,9 @@ export function ExportModal({ defaultFormat, defaultScale, defaultQuality, defau
           {error && <div className="rounded bg-red-500/15 border border-red-500/30 p-2.5 text-red-300 font-mono">{error}</div>}
           {result && (
             <div className="rounded bg-emerald-500/15 border border-emerald-500/30 p-2.5 text-emerald-300 font-mono">
-              Saved {result.path} ({result.width}×{result.height}) in {result.durationMs}ms
+              {result.paths && result.paths.length > 1
+                ? `Saved ${result.paths.length} slices (${result.width}×${result.height} each) in ${result.durationMs}ms`
+                : `Saved ${result.path} (${result.width}×${result.height}) in ${result.durationMs}ms`}
             </div>
           )}
         </div>
