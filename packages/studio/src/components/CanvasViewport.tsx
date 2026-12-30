@@ -1,6 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Crop, Grid, Maximize2, Scissors, ZoomIn, ZoomOut } from "lucide-react";
 import type { CropParams, SlicesConfig } from "@hyperlayer/core";
+
+interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+type DragState =
+  | { kind: "viewport-pan"; startX: number; startY: number; origX: number; origY: number }
+  | { kind: "photo-pan"; startX: number; startY: number; origX: number; origY: number; rectW: number; rectH: number }
+  | { kind: "photo-zoom"; centerX: number; centerY: number; startDist: number; origZoom: number }
+  | { kind: "photo-rotate"; centerX: number; centerY: number; startAngle: number; origRotation: number };
 
 interface CanvasViewportProps {
   width: number;
@@ -14,6 +27,17 @@ interface CanvasViewportProps {
   onCropChange: (crop: Partial<CropParams>) => void;
   currentCrop: CropParams;
   iframeRef: React.RefObject<HTMLIFrameElement | null>;
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function normalizeDeg(deg: number): number {
+  let d = deg;
+  while (d > 180) d -= 360;
+  while (d < -180) d += 360;
+  return d;
 }
 
 export function CanvasViewport({
@@ -30,14 +54,17 @@ export function CanvasViewport({
   iframeRef,
 }: CanvasViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const canvasBoxRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(0.5);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [checker, setChecker] = useState(false);
   const [showSlices, setShowSlices] = useState(true);
-  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const [selectedRect, setSelectedRect] = useState<Rect | null>(null);
+  const [activeDragKind, setActiveDragKind] = useState<DragState["kind"] | null>(null);
+  const dragRef = useRef<DragState | null>(null);
   const hasSlices = Boolean(slices && slices.count > 1);
 
-  const fitToScreen = () => {
+  const fitToScreen = useCallback(() => {
     const el = containerRef.current;
     if (!el) return;
     const pad = 64;
@@ -45,16 +72,58 @@ export function CanvasViewport({
     const scaleY = (el.clientHeight - pad) / Math.max(1, height);
     setZoom(Math.max(0.1, Math.min(2, Math.min(scaleX, scaleY))));
     setPan({ x: 0, y: 0 });
-  };
+  }, [width, height]);
 
   useEffect(() => {
     fitToScreen();
-  }, [width, height]);
+  }, [fitToScreen]);
+
+  const measureSelected = useCallback(
+    (focusIfOffscreen = false) => {
+      const doc = iframeRef.current?.contentDocument;
+      if (!doc || !selectedId) {
+        setSelectedRect(null);
+        return;
+      }
+      const el = doc.getElementById(selectedId);
+      if (!el) {
+        setSelectedRect(null);
+        return;
+      }
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) {
+        setSelectedRect(null);
+        return;
+      }
+      const next: Rect = { x: r.left, y: r.top, width: r.width, height: r.height };
+      setSelectedRect(next);
+
+      if (focusIfOffscreen && containerRef.current) {
+        const container = containerRef.current;
+        const cx = next.x + next.width / 2 - width / 2;
+        const cy = next.y + next.height / 2 - height / 2;
+        const screenX = cx * zoom + pan.x;
+        const screenY = cy * zoom + pan.y;
+        const maxX = container.clientWidth * 0.42;
+        const maxY = container.clientHeight * 0.42;
+        if (Math.abs(screenX) > maxX || Math.abs(screenY) > maxY) {
+          setPan({ x: -cx * zoom, y: -cy * zoom });
+        }
+      }
+    },
+    [iframeRef, selectedId, width, height, zoom, pan.x, pan.y]
+  );
+
+  useEffect(() => {
+    measureSelected(true);
+    // Re-measure once after layout settles on reload/selection changes.
+    const t = window.setTimeout(() => measureSelected(false), 120);
+    return () => window.clearTimeout(t);
+  }, [selectedId, reloadKey, width, height]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleLoad = () => {
-    const win = iframeRef.current?.contentWindow;
     const doc = iframeRef.current?.contentDocument;
-    if (!win || !doc) return;
+    if (!doc) return;
     doc.addEventListener("click", (e) => {
       const target = e.target as HTMLElement | null;
       const photoEl = target?.closest?.("hl-photo") as HTMLElement | null;
@@ -62,48 +131,137 @@ export function CanvasViewport({
         onSelectPhoto(photoEl.id);
       }
     });
+    measureSelected(false);
+    window.setTimeout(() => measureSelected(false), 200);
   };
 
-  const handlePointerDown = (e: React.PointerEvent) => {
-    if (!cropMode || !selectedId) {
-      dragRef.current = { startX: e.clientX, startY: e.clientY, origX: pan.x, origY: pan.y };
-      return;
-    }
-    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: currentCrop.x, origY: currentCrop.y };
+  const getBoxCenterScreen = (rect: Rect): { x: number; y: number } | null => {
+    const canvasEl = canvasBoxRef.current;
+    if (!canvasEl) return null;
+    const cRect = canvasEl.getBoundingClientRect();
+    return {
+      x: cRect.left + (rect.x + rect.width / 2) * zoom,
+      y: cRect.top + (rect.y + rect.height / 2) * zoom,
+    };
+  };
+
+  const startViewportPan = (e: React.PointerEvent) => {
+    dragRef.current = { kind: "viewport-pan", startX: e.clientX, startY: e.clientY, origX: pan.x, origY: pan.y };
+    setActiveDragKind("viewport-pan");
+  };
+
+  const startPhotoPan = (e: React.PointerEvent) => {
+    if (!selectedId || !selectedRect) return;
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    dragRef.current = {
+      kind: "photo-pan",
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: currentCrop.x,
+      origY: currentCrop.y,
+      rectW: selectedRect.width,
+      rectH: selectedRect.height,
+    };
+    setActiveDragKind("photo-pan");
+  };
+
+  const startPhotoZoom = (e: React.PointerEvent) => {
+    if (!selectedId || !selectedRect) return;
+    e.stopPropagation();
+    const center = getBoxCenterScreen(selectedRect);
+    if (!center) return;
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    const startDist = Math.max(12, Math.hypot(e.clientX - center.x, e.clientY - center.y));
+    dragRef.current = {
+      kind: "photo-zoom",
+      centerX: center.x,
+      centerY: center.y,
+      startDist,
+      origZoom: currentCrop.zoom,
+    };
+    setActiveDragKind("photo-zoom");
+  };
+
+  const startPhotoRotate = (e: React.PointerEvent) => {
+    if (!selectedId || !selectedRect) return;
+    e.stopPropagation();
+    const center = getBoxCenterScreen(selectedRect);
+    if (!center) return;
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    const startAngle = (Math.atan2(e.clientY - center.y, e.clientX - center.x) * 180) / Math.PI;
+    dragRef.current = {
+      kind: "photo-rotate",
+      centerX: center.x,
+      centerY: center.y,
+      startAngle,
+      origRotation: currentCrop.rotation,
+    };
+    setActiveDragKind("photo-rotate");
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
-    if (!dragRef.current) return;
-    const dx = e.clientX - dragRef.current.startX;
-    const dy = e.clientY - dragRef.current.startY;
-    if (cropMode && selectedId) {
-      const nx = Math.max(-1, Math.min(1, dragRef.current.origX - dx / 220));
-      const ny = Math.max(-1, Math.min(1, dragRef.current.origY - dy / 220));
+    const drag = dragRef.current;
+    if (!drag) return;
+
+    if (drag.kind === "viewport-pan") {
+      setPan({ x: drag.origX + (e.clientX - drag.startX), y: drag.origY + (e.clientY - drag.startY) });
+      return;
+    }
+
+    if (drag.kind === "photo-pan") {
+      const dx = (e.clientX - drag.startX) / zoom;
+      const dy = (e.clientY - drag.startY) / zoom;
+      const sensX = Math.max(80, drag.rectW * 0.45);
+      const sensY = Math.max(80, drag.rectH * 0.45);
+      const nx = clamp(drag.origX - dx / sensX, -1, 1);
+      const ny = clamp(drag.origY - dy / sensY, -1, 1);
       onCropChange({ x: Number(nx.toFixed(3)), y: Number(ny.toFixed(3)) });
-    } else {
-      setPan({ x: dragRef.current.origX + dx, y: dragRef.current.origY + dy });
+      return;
+    }
+
+    if (drag.kind === "photo-zoom") {
+      const dist = Math.hypot(e.clientX - drag.centerX, e.clientY - drag.centerY);
+      const ratio = dist / drag.startDist;
+      const nextZoom = clamp(drag.origZoom * ratio, 1, 4);
+      onCropChange({ zoom: Number(nextZoom.toFixed(3)) });
+      return;
+    }
+
+    if (drag.kind === "photo-rotate") {
+      const angle = (Math.atan2(e.clientY - drag.centerY, e.clientX - drag.centerX) * 180) / Math.PI;
+      let nextRot = normalizeDeg(drag.origRotation + (angle - drag.startAngle));
+      // Hold Shift to snap to 15° increments.
+      if (e.shiftKey) nextRot = Math.round(nextRot / 15) * 15;
+      onCropChange({ rotation: Number(nextRot.toFixed(1)) });
     }
   };
 
   const handlePointerUp = () => {
     dragRef.current = null;
+    setActiveDragKind(null);
   };
 
   const handleWheel = (e: React.WheelEvent) => {
     if (cropMode && selectedId) {
       e.preventDefault();
-      const nextZoom = Math.max(1, Math.min(4, currentCrop.zoom - e.deltaY * 0.002));
+      const nextZoom = clamp(currentCrop.zoom - e.deltaY * 0.002, 1, 4);
       onCropChange({ zoom: Number(nextZoom.toFixed(3)) });
       return;
     }
-    setZoom((z) => Math.max(0.1, Math.min(4, z * (e.deltaY > 0 ? 0.92 : 1.08))));
+    setZoom((z) => clamp(z * (e.deltaY > 0 ? 0.92 : 1.08), 0.1, 4));
   };
+
+  const inv = 1 / Math.max(0.1, zoom);
+  const handleSize = 10 * inv;
+  const borderWidth = 2 * inv;
+  const rotateOffset = 26 * inv;
 
   return (
     <main className="flex-1 flex flex-col min-w-0 relative bg-zinc-950">
       <div
         ref={containerRef}
-        onPointerDown={handlePointerDown}
+        onPointerDown={startViewportPan}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
@@ -113,6 +271,7 @@ export function CanvasViewport({
         } ${cropMode ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"}`}
       >
         <div
+          ref={canvasBoxRef}
           style={{
             width,
             height,
@@ -130,6 +289,8 @@ export function CanvasViewport({
             style={{ width, height, pointerEvents: cropMode ? "none" : "auto" }}
             className="border-0 block"
           />
+
+          {/* Non-rendered carousel slice guides */}
           {hasSlices && showSlices && slices && (
             <div className="pointer-events-none absolute inset-0">
               {Array.from({ length: slices.count }).map((_, i) => {
@@ -150,7 +311,10 @@ export function CanvasViewport({
                         : ""
                     }`}
                   >
-                    <span className="inline-block m-2 px-1.5 py-0.5 rounded bg-amber-500/90 text-zinc-950 font-mono text-[11px] font-bold shadow">
+                    <span
+                      style={{ fontSize: 11 * inv, padding: `${2 * inv}px ${6 * inv}px`, margin: 8 * inv }}
+                      className="inline-block rounded bg-amber-500/90 text-zinc-950 font-mono font-bold shadow"
+                    >
                       {String(i + 1).padStart(2, "0")}
                     </span>
                   </div>
@@ -158,10 +322,106 @@ export function CanvasViewport({
               })}
             </div>
           )}
+
+          {/* Active layer selection & interactive crop/zoom/rotate transform box */}
+          {selectedId && selectedRect && (
+            <div
+              onPointerDown={startPhotoPan}
+              style={{
+                left: selectedRect.x,
+                top: selectedRect.y,
+                width: selectedRect.width,
+                height: selectedRect.height,
+                borderWidth,
+                borderStyle: "solid",
+                borderColor: "#f59e0b",
+                boxShadow: `0 0 0 ${1 * inv}px rgba(0, 0, 0, 0.45)`,
+              }}
+              className={`absolute z-20 ${
+                cropMode ? "cursor-move bg-amber-500/5" : "cursor-move pointer-events-auto bg-transparent"
+              }`}
+              title="Drag to pan photo · drag corners to zoom · drag top knob to rotate (Shift = 15° snap)"
+            >
+              {/* Layer ID + live transform badge */}
+              <div
+                style={{
+                  top: -22 * inv,
+                  left: -borderWidth,
+                  fontSize: 10 * inv,
+                  padding: `${2 * inv}px ${6 * inv}px`,
+                  gap: 6 * inv,
+                }}
+                className="pointer-events-none absolute flex items-center rounded-sm bg-amber-500 text-zinc-950 font-mono font-bold whitespace-nowrap shadow"
+              >
+                <span>#{selectedId}</span>
+                {activeDragKind === "photo-zoom" && <span>{currentCrop.zoom.toFixed(2)}×</span>}
+                {activeDragKind === "photo-rotate" && <span>{currentCrop.rotation.toFixed(1)}°</span>}
+                {activeDragKind === "photo-pan" && (
+                  <span>
+                    {currentCrop.x.toFixed(2)}, {currentCrop.y.toFixed(2)}
+                  </span>
+                )}
+              </div>
+
+              {/* Top rotation stem + knob */}
+              <div
+                style={{
+                  left: "50%",
+                  top: -rotateOffset,
+                  width: borderWidth,
+                  height: rotateOffset,
+                  transform: "translateX(-50%)",
+                }}
+                className="pointer-events-none absolute bg-amber-500"
+              />
+              <button
+                type="button"
+                onPointerDown={startPhotoRotate}
+                style={{
+                  left: "50%",
+                  top: -rotateOffset - handleSize * 0.55,
+                  width: handleSize * 1.15,
+                  height: handleSize * 1.15,
+                  borderWidth,
+                  transform: "translateX(-50%)",
+                }}
+                className="absolute rounded-full bg-zinc-950 border-amber-400 cursor-grab active:cursor-grabbing shadow"
+                title="Drag to rotate (hold Shift to snap 15°)"
+              />
+
+              {/* Four corner zoom handles */}
+              {(
+                [
+                  { id: "nw", style: { left: -handleSize / 2, top: -handleSize / 2 }, cursor: "cursor-nwse-resize" },
+                  { id: "ne", style: { right: -handleSize / 2, top: -handleSize / 2 }, cursor: "cursor-nesw-resize" },
+                  { id: "sw", style: { left: -handleSize / 2, bottom: -handleSize / 2 }, cursor: "cursor-nesw-resize" },
+                  { id: "se", style: { right: -handleSize / 2, bottom: -handleSize / 2 }, cursor: "cursor-nwse-resize" },
+                ] as const
+              ).map((h) => (
+                <button
+                  key={h.id}
+                  type="button"
+                  onPointerDown={startPhotoZoom}
+                  style={{
+                    ...h.style,
+                    width: handleSize,
+                    height: handleSize,
+                    borderWidth,
+                  }}
+                  className={`absolute bg-white border-amber-500 shadow ${h.cursor}`}
+                  title="Drag corner to zoom"
+                />
+              ))}
+            </div>
+          )}
+
           {cropMode && selectedId && (
-            <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
-              <span className="px-2.5 py-1 rounded bg-amber-500 text-zinc-950 text-[11px] font-semibold shadow">
-                Crop mode: {selectedId} — drag to pan, scroll to zoom
+            <div className="pointer-events-none absolute inset-x-0 flex justify-center" style={{ top: 12 * inv }}>
+              <span
+                style={{ fontSize: 11 * inv, padding: `${4 * inv}px ${10 * inv}px` }}
+                className="rounded bg-amber-500 text-zinc-950 font-semibold shadow"
+              >
+                Transform mode: #{selectedId} — drag box to pan · corners to zoom · knob to rotate
               </span>
             </div>
           )}
@@ -170,11 +430,11 @@ export function CanvasViewport({
 
       <div className="h-9 px-3 border-t border-zinc-800 bg-zinc-900/90 flex items-center justify-between text-xs text-zinc-400">
         <div className="flex items-center gap-1.5">
-          <button onClick={() => setZoom((z) => Math.max(0.1, z * 0.85))} className="p-1 rounded hover:bg-zinc-800" title="Zoom out">
+          <button onClick={() => setZoom((z) => clamp(z * 0.85, 0.1, 4))} className="p-1 rounded hover:bg-zinc-800" title="Zoom out">
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
           <span className="w-12 text-center font-mono text-[11px]">{Math.round(zoom * 100)}%</span>
-          <button onClick={() => setZoom((z) => Math.min(4, z * 1.15))} className="p-1 rounded hover:bg-zinc-800" title="Zoom in">
+          <button onClick={() => setZoom((z) => clamp(z * 1.15, 0.1, 4))} className="p-1 rounded hover:bg-zinc-800" title="Zoom in">
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
           <button onClick={fitToScreen} className="p-1 rounded hover:bg-zinc-800" title="Fit to screen">
