@@ -39,16 +39,29 @@ my-design/
 ></hl-photo>
 ```
 
+## Built-In Composable Skills
+
+Combine multiple skills in one composition:
+- `hyperlayer` — core project format, `<hl-photo>`, `hyperlayer.json`, and CLI rules.
+- `ig-frame` — Instagram ratios (`3:4`, `4:5`, `1:1`, `1.91:1`, `9:16`) and seamless carousel auto-slicing via `output.slices`.
+- `reverse-reference` — analyze a reference image (PNG/JPG/WebP) and recreate its layout, palette, type, and WebGL2 grading.
+- `type-overlay` — headlines, analog date stamps, EXIF strips, and die-cut stickers.
+- `color-grading` — tuned WebGL2 film-stock & photo grading recipes.
+- `kodak-portra-400` — ready-to-use 35mm/120 film contact sheet template + preset.
+
+Skills may include **image references** (`references/*.png|jpg|webp`) alongside or instead of markdown guides, and do not require a `template/` folder.
+
 ## CLI Workflow & Multi-Agent Skills
 
 ```bash
 hyperlayer init my-design [--skill <name|path>] [--target auto|all|claude|agents|cursor|windsurf|codex|copilot]
-hyperlayer studio my-design                 # Interactive web preview + grading tools
-hyperlayer render my-design -o out/final.png --scale 2
+hyperlayer studio my-design                 # Interactive web preview + grading tools (port 5768)
+hyperlayer render my-design -o out/final.png --scale 2 [--slices <n>]
 hyperlayer skill list
 hyperlayer skill add <name|path> [--global] [--target auto|all|claude|agents|cursor|windsurf|codex|copilot]
 ```
 
+- **Auto-slicing (`output.slices`)**: set `"slices": { "count": N, "direction": "horizontal" }` inside `output` in `hyperlayer.json` (or pass `--slices N` to `render`). HyperLayer exports `out/<name>-01.png`, `-02.png`, etc., and shows dashed slice guides inside Studio.
+- **`-o` path resolution**: an explicit `-o` flag resolves relative to your current working directory; omitting `-o` uses `output.path` relative to the project directory.
 - **Multi-agent installation (`--target auto` default)**: installs skills into both `.claude/skills/<name>` (Claude Code) and `.agents/skills/<name>` (Codex, Antigravity, Gemini CLI, Amp, OpenCode, etc.), plus any other existing agent directories (`.cursor`, `.windsurf`, `.codex`, `.github`).
-- **Template-less design skills**: a design skill does NOT need a static `template/` folder. Skills containing only `SKILL.md` (or `skills.md`) + `references/` (and optional `presets/` or `assets/`) work seamlessly with both `hyperlayer init --skill` and `hyperlayer skill add` — read the installed skill's `SKILL.md` and `references/` to compose `index.html`, `style.css`, and `hyperlayer.json` from scratch for the user's photos.
 
