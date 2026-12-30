@@ -1,8 +1,11 @@
 import { Eye, RotateCcw, SlidersHorizontal } from "lucide-react";
 import type { CropParams, GradeParams, PartialGradeParams } from "@hyperlayer/core";
+import { Histogram } from "./Histogram";
 
 interface GradeInspectorProps {
   selectedId: string | null;
+  iframeRef: React.RefObject<HTMLIFrameElement | null>;
+  histogramRev: number;
   grade: GradeParams;
   crop: CropParams;
   presetNames: string[];
@@ -45,6 +48,8 @@ function SliderRow({ label, value, min, max, step = 0.01, onChange }: SliderRowP
 
 export function GradeInspector({
   selectedId,
+  iframeRef,
+  histogramRev,
   grade,
   crop,
   presetNames,
@@ -93,6 +98,8 @@ export function GradeInspector({
           <div className="text-[11px] font-mono text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded px-2.5 py-1.5 truncate">
             #{selectedId}
           </div>
+
+          <Histogram iframeRef={iframeRef} selectedId={selectedId} revision={histogramRev} />
 
           <section className="space-y-2.5">
             <label className="block space-y-1">

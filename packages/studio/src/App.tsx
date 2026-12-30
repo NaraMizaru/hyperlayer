@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Film } from "lucide-react";
+import { Download, Film, Redo2, Undo2 } from "lucide-react";
 import { resolveGrade, type CropParams, type PartialGradeParams, type ProjectConfig } from "@hyperlayer/core";
 import { connectLiveReload, fetchProject, saveProject } from "./api";
+import { createHistory, pushHistory, redoHistory, undoHistory, type HistoryState } from "./history";
 import { CanvasViewport } from "./components/CanvasViewport";
 import { ExportModal } from "./components/ExportModal";
 import { GradeInspector } from "./components/GradeInspector";
@@ -13,7 +14,9 @@ export default function App() {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const saveTimerRef = useRef<number | null>(null);
 
-  const [config, setConfig] = useState<ProjectConfig | null>(null);
+  const [history, setHistory] = useState<HistoryState<ProjectConfig | null>>(() => createHistory(null));
+  const config = history.present;
+  const [histogramRev, setHistogramRev] = useState(0);
   const [photoIds, setPhotoIds] = useState<string[]>([]);
   const [luts, setLuts] = useState<string[]>([]);
   const [presets, setPresets] = useState<Record<string, PartialGradeParams>>({});
@@ -28,11 +31,12 @@ export default function App() {
   const load = async () => {
     try {
       const payload = await fetchProject();
-      setConfig(payload.config);
+      setHistory(createHistory(payload.config));
       setPhotoIds(payload.photoIds);
       setLuts(payload.luts);
       setPresets(payload.presets);
       setSelectedId((prev) => (prev && payload.photoIds.includes(prev) ? prev : payload.photoIds[0] ?? null));
+      setHistogramRev((r) => r + 1);
       setLoadError(null);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err));
@@ -48,18 +52,61 @@ export default function App() {
     return unsub;
   }, []);
 
+  const syncIframeAllPhotos = (nextConfig: ProjectConfig) => {
+    const fn = iframeRef.current?.contentWindow?.__HYPERLAYER_UPDATE_PHOTO__;
+    if (!fn) return;
+    for (const [id, override] of Object.entries(nextConfig.photos)) {
+      fn(id, override);
+    }
+  };
+
+  const handleUndo = () => {
+    setHistory((h) => {
+      if (h.past.length === 0) return h;
+      const next = undoHistory(h);
+      if (next.present) {
+        syncIframeAllPhotos(next.present);
+        scheduleSave(next.present);
+        setHistogramRev((r) => r + 1);
+      }
+      return next;
+    });
+  };
+
+  const handleRedo = () => {
+    setHistory((h) => {
+      if (h.future.length === 0) return h;
+      const next = redoHistory(h);
+      if (next.present) {
+        syncIframeAllPhotos(next.present);
+        scheduleSave(next.present);
+        setHistogramRev((r) => r + 1);
+      }
+      return next;
+    });
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === "Space" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+      if (e.code === "Space") {
         e.preventDefault();
         setBefore(true);
         iframeRef.current?.contentWindow?.__HYPERLAYER_SET_BEFORE__?.(true);
+        setHistogramRev((r) => r + 1);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === "Space" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) {
         setBefore(false);
         iframeRef.current?.contentWindow?.__HYPERLAYER_SET_BEFORE__?.(false);
+        setHistogramRev((r) => r + 1);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -107,8 +154,9 @@ export default function App() {
       ...config,
       photos: { ...config.photos, [selectedId]: mergedPhoto },
     };
-    setConfig(nextConfig);
+    setHistory((h) => pushHistory(h, nextConfig, 50));
     iframeRef.current?.contentWindow?.__HYPERLAYER_UPDATE_PHOTO__?.(selectedId, mergedPhoto);
+    setHistogramRev((r) => r + 1);
     scheduleSave(nextConfig);
   };
 
@@ -121,8 +169,9 @@ export default function App() {
       ...config,
       photos: { ...config.photos, [selectedId]: nextPhoto },
     };
-    setConfig(nextConfig);
+    setHistory((h) => pushHistory(h, nextConfig, 50));
     iframeRef.current?.contentWindow?.__HYPERLAYER_UPDATE_PHOTO__?.(selectedId, nextPhoto);
+    setHistogramRev((r) => r + 1);
     scheduleSave(nextConfig);
   };
 
@@ -175,13 +224,31 @@ export default function App() {
           )}
         </div>
 
-        <button
-          onClick={() => setExportOpen(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-500 text-zinc-950 text-xs font-semibold hover:bg-amber-400 transition-colors"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Export</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={handleUndo}
+            disabled={history.past.length === 0}
+            className="p-1.5 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 disabled:opacity-35"
+            title="Undo (Cmd/Ctrl+Z)"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={handleRedo}
+            disabled={history.future.length === 0}
+            className="p-1.5 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 disabled:opacity-35"
+            title="Redo (Cmd/Ctrl+Shift+Z)"
+          >
+            <Redo2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => setExportOpen(true)}
+            className="ml-1 flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-500 text-zinc-950 text-xs font-semibold hover:bg-amber-400 transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export</span>
+          </button>
+        </div>
       </header>
 
       <div className="flex-1 flex min-h-0">
@@ -201,6 +268,8 @@ export default function App() {
         />
         <GradeInspector
           selectedId={selectedId}
+          iframeRef={iframeRef}
+          histogramRev={histogramRev}
           grade={activeGrade}
           crop={activeCrop}
           presetNames={Object.keys(presets)}
