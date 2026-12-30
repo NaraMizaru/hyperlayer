@@ -12,7 +12,7 @@ You write a composition with plain HTML, native CSS, and SVG, drop your photos i
   - `hyperlayer render` runs headless Chromium via `playwright-core` and exports PNG, JPG, or WebP. For seamless carousels or long strips, it can auto-slice a single canvas into numbered files with `output.slices` or `--slices <n>`.
   - `hyperlayer studio` starts a local Hono server on port `5768` with WebSocket live-reload and a React UI for framing, grading, before/after comparison (hold `Space`), non-rendered carousel slice guides, and export.
 - **Non-destructive edits:** Studio writes crop and color-grading overrides to `hyperlayer.json` keyed by each `<hl-photo>` element's `id`, so it leaves your HTML and CSS alone.
-- **Agent skills:** Ships with built-in skills in `skills/` (`hyperlayer`, `ig-frame`, `reverse-reference`, `type-overlay`, `color-grading`, and `kodak-portra-400`). Supports full templates, guideline-only skills (`SKILL.md` or `skills.md` plus `references/`), and image references (`references/*.png|jpg|webp`).
+- **Agent skills:** Ships with built-in skills in `skills/` (`hyperlayer`, `ig-frame`, `reverse-reference`, `type-overlay`, `color-grading`, `bg-remove`, and `kodak-portra-400`). Supports full templates, guideline-only skills (`SKILL.md` or `skills.md` plus `references/`), and image references (`references/*.png|jpg|webp`).
 
 ## Requirements
 
@@ -85,6 +85,7 @@ This repo keeps its built-in skills inside `skills/` as the source of truth:
 - `skills/reverse-reference/` walks multimodal agents through analyzing a reference image (PNG, JPG, or WebP), recreating its layout and WebGL2 mood in code, comparing the render side-by-side, and optionally saving the result as a reusable skill.
 - `skills/type-overlay/` adds headlines, analog camera date stamps, EXIF strips, and die-cut sticker badges without covering the subject.
 - `skills/color-grading/` gives concrete WebGL2 shader starting recipes (Portra 400, CineStill 800T, Ilford HP5, flash street mono, moody night, clean editorial) and `.cube` LUT guidance.
+- `skills/bg-remove/` covers local/offline transparent PNG cutouts (`rembg` or `@imgly/background-removal-node`), text-behind-subject depth layering, and die-cut sticker outlines.
 - `skills/kodak-portra-400/` includes a 35mm/120 contact sheet template, SVG sprocket holes, edge markings, and a `portra-400.json` grading preset.
 
 When you run `hyperlayer init` or `hyperlayer skill add` inside a user project, HyperLayer installs skills into the folders each agent reads. With the default `--target auto`, it installs to both `.claude/skills/` and `.agents/skills/` (plus `.cursor`, `.windsurf`, `.codex`, or `.github` if those folders already exist in the directory).

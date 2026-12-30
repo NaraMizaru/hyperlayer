@@ -47,6 +47,7 @@ Combine multiple skills in one composition:
 - `reverse-reference` — analyze a reference image (PNG/JPG/WebP) and recreate its layout, palette, type, and WebGL2 grading.
 - `type-overlay` — headlines, analog date stamps, EXIF strips, and die-cut stickers.
 - `color-grading` — tuned WebGL2 film-stock & photo grading recipes.
+- `bg-remove` — local/offline subject cutouts with alpha transparency, text-behind-subject depth, and die-cut sticker outlines.
 - `kodak-portra-400` — ready-to-use 35mm/120 film contact sheet template + preset.
 
 Skills may include **image references** (`references/*.png|jpg|webp`) alongside or instead of markdown guides, and do not require a `template/` folder.
