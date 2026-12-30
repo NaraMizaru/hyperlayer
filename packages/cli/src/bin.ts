@@ -9,6 +9,7 @@ import { lintProject, type LintReport } from "./lint";
 import { checkProject } from "./check";
 import { addBlockToProject, listBlocks } from "./blocks";
 import { compareImages } from "./compare";
+import { addGoogleFont } from "./fonts";
 import {
   AGENT_SKILL_TARGETS,
   findSkillDocFile,
@@ -271,6 +272,30 @@ program
     console.log(`  ${c.dim}➜${c.reset}  ${c.bold}Reload${c.reset}   WebSocket live-reload active`);
     console.log(`  ${c.dim}────────────────────────────────────────────${c.reset}`);
     console.log(`  ${c.dim}Tips: hold ${c.reset}Space${c.dim} for Before/After · ${c.reset}⌘Z${c.dim} Undo · ${c.reset}Ctrl+C${c.dim} to stop${c.reset}`);
+    console.log("");
+  });
+
+const fontCmd = program.command("font").description("Download Google Fonts locally for deterministic offline renders");
+
+fontCmd
+  .command("add")
+  .argument("<family>", "Google Font family name (e.g. \"Space Mono\", \"Anton\", \"Instrument Serif\")")
+  .argument("[dir]", "Target project directory", ".")
+  .option("--weights <weights>", "Comma-separated font weights", "400,700")
+  .action(async (family: string, dir: string, opts: { weights: string }) => {
+    printBanner("font add");
+    console.log(`  ${c.dim}●${c.reset} Downloading ${c.bold}${family}${c.reset} ${c.dim}(weights: ${opts.weights})...${c.reset}`);
+    const res = await addGoogleFont({
+      family,
+      weights: opts.weights,
+      projectDir: resolve(dir),
+    });
+    console.log(`  ${c.green}✓${c.reset} Saved ${res.files.length} .woff2 file(s)`);
+    console.log(`    ${c.dim}css${c.reset}     ${res.cssPath}`);
+    console.log("");
+    console.log(`  ${c.dim}Include in index.html:${c.reset}`);
+    console.log(`    ${c.cyan}${res.linkTag}${c.reset}`);
+    console.log(`    ${c.dim}font-family: "${res.family}", sans-serif;${c.reset}`);
     console.log("");
   });
 
