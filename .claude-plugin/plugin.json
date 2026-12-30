@@ -1,0 +1,7 @@
+{
+  "name": "hyperlayer",
+  "version": "0.3.0",
+  "description": "Image-as-code engine with WebGL2 color grading, reusable blocks, Studio preview, and agent skills.",
+  "repository": "https://github.com/NaraMizaru/hyperlayer",
+  "skills": "./skills"
+}

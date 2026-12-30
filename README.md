@@ -69,6 +69,19 @@ hyperlayer studio [dir] [--port 5768] [--no-open]
 # An explicit -o resolves relative to your cwd; omitting it uses output.path relative to [dir]
 hyperlayer render [dir] [-o out.png] [--format png|jpg|webp] [--scale 2] [--quality 95] [--slices <n>]
 
+# Static checks (no browser): config, missing assets, remote URLs, duplicate IDs, .cube LUTs, slices
+hyperlayer lint [dir] [--json]
+
+# Full runtime audit in headless Chromium (WebGL2 errors, fonts, zero-size photos, overflow)
+hyperlayer check [dir] [--json]
+
+# Browse and copy reusable HTML/CSS blocks into your project
+hyperlayer catalog [--query <text>] [--json]
+hyperlayer add <block> [dir]
+
+# Side-by-side + pixel-diff PNG and similarity score between two images
+hyperlayer compare <imageA> <imageB> [-o out/compare.png] [--threshold 12] [--json]
+
 # List built-in skills in this repo
 hyperlayer skill list
 
@@ -98,9 +111,12 @@ Skills do not need a `template/` directory. If a skill only contains `SKILL.md` 
 hyperlayer/
 ├── packages/
 │   ├── core/      # Zod schema, grade presets, .cube LUT parser, WebGL2 renderer, <hl-photo> runtime
-│   ├── cli/       # Hono server, WebSocket live-reload, playwright-core renderer, auto-slicing, CLI & skill commands
-│   └── studio/    # React + Vite + Tailwind web UI with slice guide overlay
-├── skills/        # Built-in source skills (hyperlayer, ig-frame, reverse-reference, type-overlay, color-grading, kodak-portra-400)
+│   ├── cli/       # Hono server, WebSocket live-reload, playwright-core renderer, lint/check/compare/blocks CLI
+│   └── studio/    # React + Vite + Tailwind web UI with Undo/Redo, transform box, RGB histogram & slice guides
+├── blocks/        # Reusable HTML/CSS component blocks (film-strip-35mm, polaroid-frame, date-stamp-90s, exif-bar, diecut-sticker, win95-window)
+├── skills/        # Built-in source skills (hyperlayer, ig-frame, reverse-reference, type-overlay, color-grading, bg-remove, kodak-portra-400)
+├── .claude-plugin/ & .agents/plugins/  # Plugin marketplace metadata
+├── .github/workflows/ci.yml            # GitHub Actions test, build, and lint check
 └── docs/          # Design specs and implementation plans
 ```
 

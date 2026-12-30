@@ -1,0 +1,13 @@
+{
+  "name": "hyperlayer",
+  "owner": {
+    "name": "NaraMizaru"
+  },
+  "plugins": [
+    {
+      "name": "hyperlayer",
+      "source": "./",
+      "description": "Image-as-code engine with WebGL2 color grading, Instagram carousel auto-slicing, reusable blocks, and agent skills."
+    }
+  ]
+}

@@ -56,6 +56,11 @@ Skills may include **image references** (`references/*.png|jpg|webp`) alongside 
 
 ```bash
 hyperlayer init my-design [--skill <name|path>] [--target auto|all|claude|agents|cursor|windsurf|codex|copilot]
+hyperlayer lint my-design [--json]          # Fast static check (no Chromium)
+hyperlayer check my-design [--json]         # Runtime Chromium/WebGL2/font/overflow audit
+hyperlayer catalog [--query <text>]         # Browse reusable HTML/CSS blocks
+hyperlayer add <block> [my-design]          # Copy block into project blocks/<name>/
+hyperlayer compare a.png b.png [-o diff.png] [--json]
 hyperlayer studio my-design                 # Interactive web preview + grading tools (port 5768)
 hyperlayer render my-design -o out/final.png --scale 2 [--slices <n>]
 hyperlayer skill list
