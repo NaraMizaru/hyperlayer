@@ -1,0 +1,226 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, Film } from "lucide-react";
+import { resolveGrade, type CropParams, type PartialGradeParams, type ProjectConfig } from "@hyperlayer/core";
+import { connectLiveReload, fetchProject, saveProject } from "./api";
+import { CanvasViewport } from "./components/CanvasViewport";
+import { ExportModal } from "./components/ExportModal";
+import { GradeInspector } from "./components/GradeInspector";
+import { LayerSidebar } from "./components/LayerSidebar";
+
+const DEFAULT_CROP: CropParams = { x: 0, y: 0, zoom: 1, rotation: 0 };
+
+export default function App() {
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
+
+  const [config, setConfig] = useState<ProjectConfig | null>(null);
+  const [photoIds, setPhotoIds] = useState<string[]>([]);
+  const [luts, setLuts] = useState<string[]>([]);
+  const [presets, setPresets] = useState<Record<string, PartialGradeParams>>({});
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [cropMode, setCropMode] = useState(false);
+  const [before, setBefore] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [exportOpen, setExportOpen] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const load = async () => {
+    try {
+      const payload = await fetchProject();
+      setConfig(payload.config);
+      setPhotoIds(payload.photoIds);
+      setLuts(payload.luts);
+      setPresets(payload.presets);
+      setSelectedId((prev) => (prev && payload.photoIds.includes(prev) ? prev : payload.photoIds[0] ?? null));
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  useEffect(() => {
+    load();
+    const unsub = connectLiveReload(() => {
+      load();
+      setReloadKey((k) => k + 1);
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) {
+        e.preventDefault();
+        setBefore(true);
+        iframeRef.current?.contentWindow?.__HYPERLAYER_SET_BEFORE__?.(true);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) {
+        setBefore(false);
+        iframeRef.current?.contentWindow?.__HYPERLAYER_SET_BEFORE__?.(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, []);
+
+  const scheduleSave = (nextConfig: ProjectConfig) => {
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    setSaveState("saving");
+    saveTimerRef.current = window.setTimeout(async () => {
+      try {
+        await saveProject(nextConfig);
+        setSaveState("saved");
+      } catch {
+        setSaveState("error");
+      }
+    }, 250);
+  };
+
+  const selectedOverride = selectedId && config ? config.photos[selectedId] : undefined;
+  const activeGrade = useMemo(
+    () => resolveGrade(selectedOverride?.grade, presets),
+    [selectedOverride?.grade, presets]
+  );
+  const activeCrop: CropParams = {
+    x: selectedOverride?.crop?.x ?? DEFAULT_CROP.x,
+    y: selectedOverride?.crop?.y ?? DEFAULT_CROP.y,
+    zoom: selectedOverride?.crop?.zoom ?? DEFAULT_CROP.zoom,
+    rotation: selectedOverride?.crop?.rotation ?? DEFAULT_CROP.rotation,
+  };
+
+  const updatePhoto = (patch: { crop?: Partial<CropParams>; grade?: PartialGradeParams }) => {
+    if (!config || !selectedId) return;
+    const prev = config.photos[selectedId] ?? {};
+    const mergedPhoto = {
+      ...prev,
+      crop: patch.crop ? { ...(prev.crop ?? {}), ...patch.crop } : prev.crop,
+      grade: patch.grade ? { ...(prev.grade ?? {}), ...patch.grade } : prev.grade,
+    };
+    const nextConfig: ProjectConfig = {
+      ...config,
+      photos: { ...config.photos, [selectedId]: mergedPhoto },
+    };
+    setConfig(nextConfig);
+    iframeRef.current?.contentWindow?.__HYPERLAYER_UPDATE_PHOTO__?.(selectedId, mergedPhoto);
+    scheduleSave(nextConfig);
+  };
+
+  const resetToPreset = () => {
+    if (!config || !selectedId) return;
+    const preset = config.photos[selectedId]?.grade?.preset ?? null;
+    const prev = config.photos[selectedId] ?? {};
+    const nextPhoto = { ...prev, grade: preset ? { preset } : {} };
+    const nextConfig: ProjectConfig = {
+      ...config,
+      photos: { ...config.photos, [selectedId]: nextPhoto },
+    };
+    setConfig(nextConfig);
+    iframeRef.current?.contentWindow?.__HYPERLAYER_UPDATE_PHOTO__?.(selectedId, nextPhoto);
+    scheduleSave(nextConfig);
+  };
+
+  const toggleBefore = () => {
+    setBefore((prev) => {
+      const next = !prev;
+      iframeRef.current?.contentWindow?.__HYPERLAYER_SET_BEFORE__?.(next);
+      return next;
+    });
+  };
+
+  if (loadError) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-zinc-950 text-red-400 text-sm font-mono p-6">
+        Failed to connect to HyperLayer Studio server: {loadError}
+      </div>
+    );
+  }
+
+  if (!config) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-zinc-950 text-zinc-400 text-sm">
+        Loading HyperLayer Studio…
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-screen flex flex-col bg-zinc-950 text-zinc-100">
+      <header className="h-11 shrink-0 px-3.5 border-b border-zinc-800 bg-zinc-900 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-6 h-6 rounded bg-amber-500 flex items-center justify-center text-zinc-950">
+            <Film className="w-3.5 h-3.5" />
+          </div>
+          <span className="text-sm font-semibold tracking-tight">HyperLayer</span>
+          <span className="text-zinc-600">/</span>
+          <span className="text-xs font-mono text-zinc-300">{config.name}</span>
+          {saveState !== "idle" && (
+            <span
+              className={`ml-2 text-[10px] font-mono px-1.5 py-0.5 rounded ${
+                saveState === "saving"
+                  ? "bg-amber-500/15 text-amber-300"
+                  : saveState === "saved"
+                  ? "bg-emerald-500/15 text-emerald-300"
+                  : "bg-red-500/15 text-red-300"
+              }`}
+            >
+              {saveState === "saving" ? "saving…" : saveState === "saved" ? "saved" : "save error"}
+            </span>
+          )}
+        </div>
+
+        <button
+          onClick={() => setExportOpen(true)}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-500 text-zinc-950 text-xs font-semibold hover:bg-amber-400 transition-colors"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>Export</span>
+        </button>
+      </header>
+
+      <div className="flex-1 flex min-h-0">
+        <LayerSidebar photoIds={photoIds} selectedId={selectedId} onSelect={setSelectedId} />
+        <CanvasViewport
+          width={config.canvas.width}
+          height={config.canvas.height}
+          reloadKey={reloadKey}
+          selectedId={selectedId}
+          cropMode={cropMode}
+          onToggleCropMode={() => setCropMode((c) => !c)}
+          onSelectPhoto={setSelectedId}
+          onCropChange={(crop) => updatePhoto({ crop })}
+          currentCrop={activeCrop}
+          iframeRef={iframeRef}
+        />
+        <GradeInspector
+          selectedId={selectedId}
+          grade={activeGrade}
+          crop={activeCrop}
+          presetNames={Object.keys(presets)}
+          luts={luts}
+          before={before}
+          onToggleBefore={toggleBefore}
+          onGradeChange={(grade) => updatePhoto({ grade })}
+          onCropChange={(crop) => updatePhoto({ crop })}
+          onResetToPreset={resetToPreset}
+        />
+      </div>
+
+      {exportOpen && (
+        <ExportModal
+          defaultFormat={config.output.format}
+          defaultScale={config.canvas.scale}
+          defaultQuality={config.output.quality}
+          defaultPath={config.output.path}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
