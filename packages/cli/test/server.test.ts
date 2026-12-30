@@ -49,6 +49,7 @@ describe("studio server", () => {
       expect(good.status).toBe(200);
       expect(JSON.parse(readFileSync(join(dir, "hyperlayer.json"), "utf8")).name).toBe("updated");
       expect(shouldSuppressWatchEvent("hyperlayer.json")).toBe(true);
+      expect(shouldSuppressWatchEvent("hyperlayer.json.tmp")).toBe(true);
       close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

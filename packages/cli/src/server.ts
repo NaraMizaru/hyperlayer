@@ -156,7 +156,8 @@ export function createStudioServer(options: StudioServerOptions) {
   const wsListeners = new Set<(msg: string) => void>();
 
   const shouldSuppressWatchEvent = (relPath: string): boolean => {
-    const key = relPath.replace(/\\/g, "/");
+    const key = relPath.replace(/\\/g, "/").replace(/^\.\//, "");
+    if (key.endsWith(".tmp")) return true;
     const until = suppressedUntil.get(key);
     if (!until) return false;
     if (Date.now() <= until) return true;
@@ -165,8 +166,8 @@ export function createStudioServer(options: StudioServerOptions) {
   };
 
   const notifyFileChange = (filePath: string) => {
-    const rel = filePath.replace(/\\/g, "/");
-    if (rel.startsWith("out/") || shouldSuppressWatchEvent(rel)) return;
+    const rel = filePath.replace(/\\/g, "/").replace(/^\.\//, "");
+    if (rel.startsWith("out/") || rel.endsWith(".tmp") || shouldSuppressWatchEvent(rel)) return;
     const msg = JSON.stringify({ type: "reload", file: rel });
     for (const send of wsListeners) send(msg);
   };
@@ -236,7 +237,9 @@ export function createStudioServer(options: StudioServerOptions) {
       const validated = parseProjectConfig(body);
       const target = join(projectDir, "hyperlayer.json");
       const tmp = `${target}.tmp`;
-      suppressedUntil.set("hyperlayer.json", Date.now() + 1500);
+      const suppressUntil = Date.now() + 2500;
+      suppressedUntil.set("hyperlayer.json", suppressUntil);
+      suppressedUntil.set("hyperlayer.json.tmp", suppressUntil);
       writeFileSync(tmp, JSON.stringify(validated, null, 2) + "\n", "utf8");
       renameSync(tmp, target);
       return c.json({ config: validated });
