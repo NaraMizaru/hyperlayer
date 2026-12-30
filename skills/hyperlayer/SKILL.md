@@ -21,7 +21,8 @@ my-design/
 ## Key Rules
 
 1. **Zero build step**: write plain HTML, native CSS, and inline SVG. Do not require Tailwind or bundlers inside a composition.
-2. **Local assets only**: remote `http://` or `https://` URLs inside `<hl-photo src="...">` are rejected for offline determinism. Place images, fonts, and `.cube` LUTs in `assets/`.
+2. **Local or cached online assets**: prefer placing photos, fonts, and `.cube` LUTs inside `assets/` for permanent offline determinism. Remote `http://` / `https://` URLs in `<hl-photo src="...">` are supported and automatically proxied/cached via `/__hyperlayer/proxy` to avoid WebGL2 CORS taint.
+3. **Custom offline fonts**: use `hyperlayer font add "<Family>" <dir> --weights 400,700` to download `.woff2` files into `assets/fonts/` with a local `@font-face` stylesheet instead of relying on flat system fallback fonts.
 3. **Every `<hl-photo>` needs a unique `id`**: Studio stores interactive crop and grading edits inside `hyperlayer.json` keyed by `id`, leaving your HTML/CSS untouched.
 4. **Preset merge precedence**: explicit fields in `hyperlayer.json` `grade` are **absolute overrides** over `grade.preset`. Omitted fields inherit from `grade.preset` (from `assets/presets/*.json` or built-in presets: `portra-400`, `cinestill-800t`, `ilford-hp5`), then neutral defaults.
 5. **Crop coordinates**: `zoom >= 1.0` (`cover` math); `x` and `y` are normalized overflow offsets in `[-1, 1]` (`0` = centered, `±1` = aligned to edges); `rotation` is degrees clockwise around center with no auto-zoom.

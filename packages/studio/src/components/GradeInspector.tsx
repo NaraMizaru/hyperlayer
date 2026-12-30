@@ -1,4 +1,5 @@
-import { Eye, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { useState } from "react";
+import { BookmarkPlus, Eye, RotateCcw, SlidersHorizontal, SplitSquareHorizontal } from "lucide-react";
 import type { CropParams, GradeParams, PartialGradeParams } from "@hyperlayer/core";
 import { Histogram } from "./Histogram";
 
@@ -11,10 +12,13 @@ interface GradeInspectorProps {
   presetNames: string[];
   luts: string[];
   before: boolean;
+  splitWipe: boolean;
   onToggleBefore: () => void;
+  onToggleSplitWipe: () => void;
   onGradeChange: (patch: PartialGradeParams) => void;
   onCropChange: (patch: Partial<CropParams>) => void;
   onResetToPreset: () => void;
+  onSavePreset: (name: string) => Promise<void>;
 }
 
 interface SliderRowProps {
@@ -55,11 +59,33 @@ export function GradeInspector({
   presetNames,
   luts,
   before,
+  splitWipe,
   onToggleBefore,
+  onToggleSplitWipe,
   onGradeChange,
   onCropChange,
   onResetToPreset,
+  onSavePreset,
 }: GradeInspectorProps) {
+  const [savingOpen, setSavingOpen] = useState(false);
+  const [presetDraft, setPresetDraft] = useState("");
+  const [presetStatus, setPresetStatus] = useState<string | null>(null);
+
+  const handleSavePresetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = presetDraft.trim().toLowerCase().replace(/[^a-z0-9-_]+/g, "-");
+    if (!clean) return;
+    try {
+      await onSavePreset(clean);
+      setPresetStatus(`Saved "${clean}"`);
+      setPresetDraft("");
+      setSavingOpen(false);
+      window.setTimeout(() => setPresetStatus(null), 2000);
+    } catch (err) {
+      setPresetStatus(err instanceof Error ? err.message : "Failed");
+    }
+  };
+
   return (
     <aside className="w-76 shrink-0 border-l border-zinc-800 bg-zinc-900/70 flex flex-col">
       <div className="px-3.5 py-2.5 border-b border-zinc-800 flex items-center justify-between">
@@ -67,7 +93,17 @@ export function GradeInspector({
           <SlidersHorizontal className="w-3.5 h-3.5" />
           <span>Grade</span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
+          <button
+            onClick={onToggleSplitWipe}
+            disabled={!selectedId}
+            className={`p-1 rounded transition-colors disabled:opacity-40 ${
+              splitWipe ? "bg-amber-500 text-zinc-950" : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+            }`}
+            title="Toggle Split-Wipe Before/After"
+          >
+            <SplitSquareHorizontal className="w-3.5 h-3.5" />
+          </button>
           <button
             onClick={onToggleBefore}
             className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors ${
@@ -102,8 +138,18 @@ export function GradeInspector({
           <Histogram iframeRef={iframeRef} selectedId={selectedId} revision={histogramRev} />
 
           <section className="space-y-2.5">
-            <label className="block space-y-1">
-              <span className="text-[11px] text-zinc-400">Preset</span>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-zinc-400">Preset</span>
+                <button
+                  type="button"
+                  onClick={() => setSavingOpen((o) => !o)}
+                  className="flex items-center gap-1 text-[10px] text-amber-400 hover:text-amber-300"
+                >
+                  <BookmarkPlus className="w-3 h-3" />
+                  <span>Save as Preset</span>
+                </button>
+              </div>
               <select
                 value={grade.preset ?? ""}
                 onChange={(e) => onGradeChange({ preset: e.target.value || null })}
@@ -116,7 +162,28 @@ export function GradeInspector({
                   </option>
                 ))}
               </select>
-            </label>
+              {savingOpen && (
+                <form onSubmit={handleSavePresetSubmit} className="flex gap-1.5 pt-1">
+                  <input
+                    type="text"
+                    placeholder="my-warm-film"
+                    value={presetDraft}
+                    onChange={(e) => setPresetDraft(e.target.value)}
+                    className="flex-1 min-w-0 rounded bg-zinc-800 border border-zinc-700 px-2 py-1 text-[11px] text-zinc-100 font-mono"
+                    autoFocus
+                  />
+                  <button
+                    type="submit"
+                    className="px-2.5 py-1 rounded bg-amber-500 text-zinc-950 text-[11px] font-semibold hover:bg-amber-400"
+                  >
+                    Save
+                  </button>
+                </form>
+              )}
+              {presetStatus && (
+                <div className="text-[10px] font-mono text-emerald-400">{presetStatus}</div>
+              )}
+            </div>
 
             <label className="block space-y-1">
               <span className="text-[11px] text-zinc-400">3D .cube LUT</span>

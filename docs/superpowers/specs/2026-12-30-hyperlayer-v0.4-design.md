@@ -1,7 +1,7 @@
 # HyperLayer v0.4 — Design Spec
 
 **Date:** 2026-12-30  
-**Status:** Draft (awaiting approval before implementation)
+**Status:** Implemented (v0.4.0)
 
 ---
 

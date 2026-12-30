@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Film, Redo2, Undo2 } from "lucide-react";
-import { resolveGrade, type CropParams, type PartialGradeParams, type ProjectConfig } from "@hyperlayer/core";
-import { connectLiveReload, fetchProject, saveProject } from "./api";
+import { resolveEffectivePhotoUrl, resolveGrade, type CropParams, type PartialGradeParams, type ProjectConfig } from "@hyperlayer/core";
+import { connectLiveReload, fetchProject, savePreset, saveProject } from "./api";
 import { createHistory, pushHistory, redoHistory, undoHistory, type HistoryState } from "./history";
 import { CanvasViewport } from "./components/CanvasViewport";
 import { ExportModal } from "./components/ExportModal";
@@ -23,6 +23,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [cropMode, setCropMode] = useState(false);
   const [before, setBefore] = useState(false);
+  const [splitWipe, setSplitWipe] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [exportOpen, setExportOpen] = useState(false);
@@ -111,7 +112,16 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
-    return () => {
+    const rawSelectedSrc =
+    selectedOverride?.src ??
+    (selectedId ? iframeRef.current?.contentDocument?.getElementById(selectedId)?.getAttribute("src") ?? undefined : undefined);
+  const resolvedSelectedSrc = rawSelectedSrc
+    ? /^https?:\/\//i.test(rawSelectedSrc) || rawSelectedSrc.startsWith("//")
+      ? resolveEffectivePhotoUrl(rawSelectedSrc)
+      : `/composition/${rawSelectedSrc.replace(/^\.?\//, "")}`
+    : undefined;
+
+  return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
@@ -183,6 +193,13 @@ export default function App() {
     });
   };
 
+  const handleSavePreset = async (name: string) => {
+    if (!config || !selectedId) return;
+    const res = await savePreset(name, activeGrade);
+    setPresets(res.presets);
+    updatePhoto({ grade: { preset: res.name } });
+  };
+
   if (loadError) {
     return (
       <div className="h-screen flex items-center justify-center bg-zinc-950 text-red-400 text-sm font-mono p-6">
@@ -198,6 +215,15 @@ export default function App() {
       </div>
     );
   }
+
+  const rawSelectedSrc =
+    selectedOverride?.src ??
+    (selectedId ? iframeRef.current?.contentDocument?.getElementById(selectedId)?.getAttribute("src") ?? undefined : undefined);
+  const resolvedSelectedSrc = rawSelectedSrc
+    ? /^https?:\/\//i.test(rawSelectedSrc) || rawSelectedSrc.startsWith("//")
+      ? resolveEffectivePhotoUrl(rawSelectedSrc)
+      : `/composition/${rawSelectedSrc.replace(/^\.?\//, "")}`
+    : undefined;
 
   return (
     <div className="h-screen flex flex-col bg-zinc-950 text-zinc-100">
@@ -259,7 +285,9 @@ export default function App() {
           slices={config.output.slices}
           reloadKey={reloadKey}
           selectedId={selectedId}
+          selectedSrc={resolvedSelectedSrc}
           cropMode={cropMode}
+          splitWipe={splitWipe}
           onToggleCropMode={() => setCropMode((c) => !c)}
           onSelectPhoto={setSelectedId}
           onCropChange={(crop) => updatePhoto({ crop })}
@@ -275,10 +303,13 @@ export default function App() {
           presetNames={Object.keys(presets)}
           luts={luts}
           before={before}
+          splitWipe={splitWipe}
           onToggleBefore={toggleBefore}
+          onToggleSplitWipe={() => setSplitWipe((s) => !s)}
           onGradeChange={(grade) => updatePhoto({ grade })}
           onCropChange={(crop) => updatePhoto({ crop })}
           onResetToPreset={resetToPreset}
+          onSavePreset={handleSavePreset}
         />
       </div>
 

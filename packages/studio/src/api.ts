@@ -55,6 +55,22 @@ export async function triggerRender(payload: RenderPayload): Promise<RenderResul
   return res.json();
 }
 
+export async function savePreset(
+  name: string,
+  grade: PartialGradeParams
+): Promise<{ name: string; presets: Record<string, PartialGradeParams> }> {
+  const res = await fetch("/api/presets", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, grade }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? `Save preset failed: HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
 export function connectLiveReload(onReload: () => void): () => void {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(`${proto}//${location.host}/ws`);

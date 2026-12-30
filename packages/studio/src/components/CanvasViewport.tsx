@@ -13,7 +13,8 @@ type DragState =
   | { kind: "viewport-pan"; startX: number; startY: number; origX: number; origY: number }
   | { kind: "photo-pan"; startX: number; startY: number; origX: number; origY: number; rectW: number; rectH: number }
   | { kind: "photo-zoom"; centerX: number; centerY: number; startDist: number; origZoom: number }
-  | { kind: "photo-rotate"; centerX: number; centerY: number; startAngle: number; origRotation: number };
+  | { kind: "photo-rotate"; centerX: number; centerY: number; startAngle: number; origRotation: number }
+  | { kind: "split-wipe" };
 
 interface CanvasViewportProps {
   width: number;
@@ -21,7 +22,9 @@ interface CanvasViewportProps {
   slices?: SlicesConfig;
   reloadKey: number;
   selectedId: string | null;
+  selectedSrc?: string;
   cropMode: boolean;
+  splitWipe?: boolean;
   onToggleCropMode: () => void;
   onSelectPhoto: (id: string) => void;
   onCropChange: (crop: Partial<CropParams>) => void;
@@ -46,7 +49,9 @@ export function CanvasViewport({
   slices,
   reloadKey,
   selectedId,
+  selectedSrc,
   cropMode,
+  splitWipe = false,
   onToggleCropMode,
   onSelectPhoto,
   onCropChange,
@@ -59,6 +64,7 @@ export function CanvasViewport({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [checker, setChecker] = useState(false);
   const [showSlices, setShowSlices] = useState(true);
+  const [wipePct, setWipePct] = useState(50);
   const [selectedRect, setSelectedRect] = useState<Rect | null>(null);
   const [activeDragKind, setActiveDragKind] = useState<DragState["kind"] | null>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -203,6 +209,16 @@ export function CanvasViewport({
   const handlePointerMove = (e: React.PointerEvent) => {
     const drag = dragRef.current;
     if (!drag) return;
+
+    if (drag.kind === "split-wipe") {
+      const canvasEl = canvasBoxRef.current;
+      if (canvasEl && selectedRect) {
+        const cRect = canvasEl.getBoundingClientRect();
+        const localX = (e.clientX - cRect.left) / zoom - selectedRect.x;
+        setWipePct(clamp((localX / Math.max(1, selectedRect.width)) * 100, 0, 100));
+      }
+      return;
+    }
 
     if (drag.kind === "viewport-pan") {
       setPan({ x: drag.origX + (e.clientX - drag.startX), y: drag.origY + (e.clientY - drag.startY) });
@@ -412,6 +428,60 @@ export function CanvasViewport({
                   title="Drag corner to zoom"
                 />
               ))}
+            </div>
+          )}
+
+          {splitWipe && selectedId && selectedRect && (
+            <div
+              style={{
+                left: selectedRect.x,
+                top: selectedRect.y,
+                width: selectedRect.width,
+                height: selectedRect.height,
+              }}
+              className="pointer-events-none absolute z-30 overflow-hidden"
+            >
+              {selectedSrc && (
+                <img
+                  src={selectedSrc}
+                  alt="Before"
+                  draggable={false}
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "cover",
+                    clipPath: `inset(0 ${100 - wipePct}% 0 0)`,
+                  }}
+                  className="pointer-events-none absolute inset-0"
+                />
+              )}
+              <div
+                style={{ left: `${wipePct}%`, width: borderWidth }}
+                className="pointer-events-auto absolute top-0 bottom-0 -translate-x-1/2 bg-white shadow cursor-ew-resize"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+                  dragRef.current = { kind: "split-wipe" };
+                  setActiveDragKind("split-wipe");
+                }}
+              >
+                <div
+                  style={{ width: 20 * inv, height: 20 * inv, borderWidth }}
+                  className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber-500 border-white shadow"
+                />
+              </div>
+              <span
+                style={{ left: 6 * inv, top: 6 * inv, fontSize: 10 * inv, padding: `${2 * inv}px ${5 * inv}px` }}
+                className="absolute rounded bg-black/75 text-white font-mono font-bold"
+              >
+                BEFORE {Math.round(wipePct)}%
+              </span>
+              <span
+                style={{ right: 6 * inv, top: 6 * inv, fontSize: 10 * inv, padding: `${2 * inv}px ${5 * inv}px` }}
+                className="absolute rounded bg-amber-500/90 text-zinc-950 font-mono font-bold"
+              >
+                AFTER
+              </span>
             </div>
           )}
 

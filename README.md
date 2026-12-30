@@ -42,7 +42,7 @@ Initialize a project from the built-in Kodak Portra 400 skill:
 bun packages/cli/src/bin.ts init my-kodak --skill kodak-portra-400
 ```
 
-Put your local photos inside `my-kodak/assets/` and point each `<hl-photo id="..." src="assets/...">` in `my-kodak/index.html` to your files. (Remote `http://` and `https://` URLs are rejected so renders stay offline and deterministic.)
+Put your photos inside `my-kodak/assets/` and point each `<hl-photo id="..." src="assets/...">` in `my-kodak/index.html` to your files. Remote `http://` and `https://` photo URLs also work (they are proxied and cached locally via `/__hyperlayer/proxy` so WebGL2 never hits CORS taint).
 
 Open Studio on `http://127.0.0.1:5768`:
 
@@ -82,6 +82,9 @@ hyperlayer add <block> [dir]
 # Side-by-side + pixel-diff PNG and similarity score between two images
 hyperlayer compare <imageA> <imageB> [-o out/compare.png] [--threshold 12] [--json]
 
+# Download a Google Font locally as .woff2 + generated @font-face CSS (offline deterministic)
+hyperlayer font add "Instrument Serif" [dir] [--weights 400,700]
+
 # List built-in skills in this repo
 hyperlayer skill list
 
@@ -120,11 +123,12 @@ hyperlayer/
 └── docs/          # Design specs and implementation plans
 ```
 
-## Notes on MVP limits
+## Current limits
 
-- Only local image paths inside the project folder are supported right now.
-- `.cube` 3D LUTs assume sRGB input; 1D `.cube` files are rejected.
-- No video timelines, background removal, or cloud rendering.
+- `.cube` 3D LUTs are supported (assumed sRGB input); 1D `.cube` files are rejected.
+- No video timelines or cloud rendering.
+- Studio supports Undo/Redo, live RGB histogram, Save as Preset (`assets/presets/<name>.json`), and Split-Wipe Before/After comparison.
+- Tip: run `cd packages/cli && bun link` once to use `hyperlayer ...` directly instead of `bun packages/cli/src/bin.ts ...`.
 
 ## License
 

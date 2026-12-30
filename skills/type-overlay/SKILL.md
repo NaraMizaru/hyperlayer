@@ -26,6 +26,24 @@ The HyperLayer equivalent of video captions: crisp, intentional text and graphic
    - Pair heavy condensed display (`Impact, "Arial Black", sans-serif`, tight line-height `0.9–0.98`) with a clean serif or monospace deck line underneath.
    - Over photos: guarantee legibility with a subtle directional dark gradient scrim (`linear-gradient(to top, rgba(0,0,0,0.65), transparent 55%)`) behind white text.
 
+## Curated Font Pairings (Download Offline with `hyperlayer font add`)
+
+Avoid flat system defaults (`Arial`, `Impact`). Download `.woff2` fonts locally so renders stay sharp and deterministic offline:
+
+```bash
+hyperlayer font add "Anton" my-design --weights 400
+hyperlayer font add "Space Mono" my-design --weights 400,700
+```
+
+Then add `<link rel="stylesheet" href="./assets/fonts/fonts.css" />` in `index.html`.
+
+| Vibe | Display / Headline | Body / Metadata |
+| --- | --- | --- |
+| **Street / Poster** | `Anton` or `Syne` | `Space Mono` |
+| **Editorial / Magazine** | `Instrument Serif` or `Playfair Display` | `DM Sans` |
+| **Analog / Film Contact Sheet** | `Bebas Neue` | `IBM Plex Mono` or `JetBrains Mono` |
+| **Minimal Modern** | `Space Grotesk` | `Inter` |
+
 ## Rules
 - Never cover faces or primary hand/body gestures with heavy text blocks.
 - Stick to 2 font roles maximum per composition (one display, one monospace/body).
