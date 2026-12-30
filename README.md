@@ -1,0 +1,109 @@
+# HyperLayer
+
+I built HyperLayer after wanting to put together a Kodak Portra 400 contact sheet collage and realizing I didn't want to open Photoshop to do it. Tools like [HyperFrames](https://github.com/heygen-com/hyperframes) already let you build videos with HTML, CSS, and AI coding agents, so this does the same thing for still images.
+
+You write a composition with plain HTML, native CSS, and SVG, drop your photos into `assets/`, and color grade them with a WebGL2 shader pipeline instead of slapping static filters on top. You can either export straight from the CLI or open the local Studio UI to tweak sliders, crop frames, and compare before and after.
+
+## What's inside
+
+- **Plain web compositions:** Each project is a folder with `index.html`, `style.css`, `hyperlayer.json`, and `assets/`. No bundler or Tailwind build step is required for the composition itself.
+- **WebGL2 color grading (`<hl-photo>`):** Supports exposure, contrast, temperature, tint, highlights, shadows, saturation, 3-way lift/gamma/gain, 3D `.cube` LUTs (assumed sRGB input), halation, vignette, and deterministic film grain. A single shared offscreen WebGL2 context blits to each element's 2D canvas so contact sheets with 24–36 frames won't hit Chromium's per-page WebGL context limit.
+- **Two modes:**
+  - `hyperlayer render` runs headless Chromium via `playwright-core` and exports PNG, JPG, or WebP.
+  - `hyperlayer studio` starts a local Hono server on port `5768` with WebSocket live-reload and a React UI for framing, grading, before/after comparison (hold `Space`), and export.
+- **Non-destructive edits:** Studio writes crop and color-grading overrides to `hyperlayer.json` keyed by each `<hl-photo>` element's `id`, so it leaves your HTML and CSS alone.
+- **Agent skills:** Ships with built-in skills in `skills/` (`hyperlayer` and `kodak-portra-400`). Supports both full template skills and guideline/reference-only skills (just `SKILL.md` or `skills.md` plus `references/`).
+
+## Requirements
+
+- [Bun](https://bun.sh) (used for workspaces, tests, and running the CLI locally) or Node.js 20+
+- Chrome or Chromium installed on your machine (or Playwright's copy via `npx playwright-core install chromium`)
+
+## Setup
+
+```bash
+git clone https://github.com/NaraMizaru/hyperlayer.git
+cd hyperlayer
+bun install
+bun run build
+```
+
+Run the test suite:
+
+```bash
+bun test
+```
+
+## Quick start
+
+Initialize a project from the built-in Kodak Portra 400 skill:
+
+```bash
+bun packages/cli/src/bin.ts init my-kodak --skill kodak-portra-400
+```
+
+Put your local photos inside `my-kodak/assets/` and point each `<hl-photo id="..." src="assets/...">` in `my-kodak/index.html` to your files. (Remote `http://` and `https://` URLs are rejected so renders stay offline and deterministic.)
+
+Open Studio on `http://127.0.0.1:5768`:
+
+```bash
+bun packages/cli/src/bin.ts studio my-kodak
+```
+
+Or render directly from the terminal without opening the web UI:
+
+```bash
+bun packages/cli/src/bin.ts render my-kodak -o my-kodak/out/kodak-sheet.png --scale 2
+```
+
+## CLI reference
+
+```bash
+# Create a blank project or start from a built-in/external skill
+hyperlayer init [dir] [--skill <nameOrPath>] [--target auto|all|claude|agents|cursor|windsurf|codex|copilot]
+
+# Open the local Studio UI (default port: 5768)
+hyperlayer studio [dir] [--port 5768] [--no-open]
+
+# Export an image headlessly via Chromium
+hyperlayer render [dir] [-o out.png] [--format png|jpg|webp] [--scale 2] [--quality 95]
+
+# List built-in skills in this repo
+hyperlayer skill list
+
+# Install a built-in or local external skill into agent directories
+hyperlayer skill add <nameOrPath> [--global] [--target auto|all|claude|agents|cursor|windsurf|codex|copilot]
+```
+
+## How skills are organized
+
+This repo keeps its built-in skills inside `skills/` as the source of truth:
+
+- `skills/hyperlayer/` teaches AI coding agents the composition format, `<hl-photo>` attributes, grading rules, and CLI workflow.
+- `skills/kodak-portra-400/` includes a 35mm/120 contact sheet template, SVG sprocket holes, edge markings, and a `portra-400.json` grading preset.
+
+When you run `hyperlayer init` or `hyperlayer skill add` inside a user project, HyperLayer installs skills into the folders each agent reads. With the default `--target auto`, it installs to both `.claude/skills/` and `.agents/skills/` (plus `.cursor`, `.windsurf`, `.codex`, or `.github` if those folders already exist in the directory).
+
+Skills do not need a `template/` directory. If a skill only contains `SKILL.md` (or `skills.md`) and a `references/` folder, `hyperlayer init --skill <path>` sets up a blank canvas, copies any `presets/` or `assets/`, records the skill name in `hyperlayer.json`, and installs the docs so your agent can build the layout from scratch.
+
+## Project structure
+
+```text
+hyperlayer/
+├── packages/
+│   ├── core/      # Zod schema, grade presets, .cube LUT parser, WebGL2 renderer, <hl-photo> runtime
+│   ├── cli/       # Hono server, WebSocket live-reload, playwright-core renderer, CLI & skill commands
+│   └── studio/    # React + Vite + Tailwind web UI
+├── skills/        # Built-in source skills (hyperlayer, kodak-portra-400)
+└── docs/          # Design spec and implementation plan
+```
+
+## Notes on MVP limits
+
+- Only local image paths inside the project folder are supported right now.
+- `.cube` 3D LUTs assume sRGB input; 1D `.cube` files are rejected.
+- No video timelines, background removal, or cloud rendering.
+
+## License
+
+No license file is set yet. Treat as private/all rights reserved until a license is added.
