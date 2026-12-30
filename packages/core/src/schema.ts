@@ -41,10 +41,16 @@ export const CanvasSchema = z.object({
   background: z.string().default("#ffffff"),
 });
 
+export const SlicesSchema = z.object({
+  count: z.number().int().min(1).max(40),
+  direction: z.enum(["horizontal", "vertical"]).default("horizontal"),
+});
+
 export const OutputSchema = z.object({
   format: z.enum(["png", "jpg", "webp"]).default("png"),
   quality: z.number().int().min(1).max(100).default(95),
   path: z.string().default("out/render.png"),
+  slices: SlicesSchema.optional(),
 });
 
 export const ProjectConfigSchema = z.object({
@@ -58,6 +64,7 @@ export const ProjectConfigSchema = z.object({
 
 export type Vec3 = z.infer<typeof Vec3Schema>;
 export type CropParams = z.infer<typeof CropSchema>;
+export type SlicesConfig = z.infer<typeof SlicesSchema>;
 export type PartialGradeParams = z.infer<typeof GradeSchema>;
 export type PhotoOverride = z.infer<typeof PhotoOverrideSchema>;
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;

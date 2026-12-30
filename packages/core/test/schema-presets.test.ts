@@ -24,6 +24,27 @@ describe("hyperlayer schema & preset resolution", () => {
     expect(cfg.skills).toEqual(["editorial-zine"]);
   });
 
+  test("parses optional output.slices config and validates count >= 1", () => {
+    const cfg = parseProjectConfig({
+      name: "ig-carousel",
+      canvas: { width: 4320, height: 1350, scale: 1 },
+      output: {
+        format: "png",
+        path: "out/carousel.png",
+        slices: { count: 4 },
+      },
+    });
+    expect(cfg.output.slices).toEqual({ count: 4, direction: "horizontal" });
+
+    expect(() =>
+      parseProjectConfig({
+        name: "bad-slices",
+        canvas: { width: 1080, height: 1350 },
+        output: { slices: { count: 0, direction: "horizontal" } },
+      })
+    ).toThrow();
+  });
+
   test("rejects crop zoom below 1.0 and x/y outside [-1, 1]", () => {
     expect(() =>
       parseProjectConfig({

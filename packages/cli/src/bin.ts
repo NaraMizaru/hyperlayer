@@ -92,27 +92,42 @@ program
 program
   .command("render")
   .argument("[dir]", "Project directory", ".")
-  .option("-o, --output <path>", "Output file path")
+  .option("-o, --output <path>", "Output file path (resolved relative to cwd)")
   .option("--format <fmt>", "Output format: png | jpg | webp")
   .option("--scale <num>", "Device pixel scale", (v) => Number(v))
   .option("--quality <num>", "JPEG/WebP quality (1-100)", (v) => Number(v))
-  .action(async (dir: string, opts: { output?: string; format?: "png" | "jpg" | "webp"; scale?: number; quality?: number }) => {
-    const projectDir = resolve(dir);
-    printBanner("render");
-    console.log(`  ${c.dim}●${c.reset} Rendering ${c.bold}${basename(projectDir)}${c.reset} ${c.dim}via WebGL2 + Chromium...${c.reset}`);
-    const result = await renderComposition({
-      projectDir,
-      runtimeJsPath: RUNTIME_JS_PATH,
-      outPath: opts.output,
-      format: opts.format,
-      scale: opts.scale,
-      quality: opts.quality,
-    });
-    console.log(`  ${c.green}✓${c.reset} Exported in ${c.amber}${formatMs(result.durationMs)}${c.reset}`);
-    console.log(`    ${c.dim}output${c.reset}  ${result.path}`);
-    console.log(`    ${c.dim}size${c.reset}    ${result.width} × ${result.height} px`);
-    console.log("");
-  });
+  .option("--slices <count>", "Auto-slice carousel into N equal frames", (v) => Number(v))
+  .action(
+    async (
+      dir: string,
+      opts: { output?: string; format?: "png" | "jpg" | "webp"; scale?: number; quality?: number; slices?: number }
+    ) => {
+      const projectDir = resolve(dir);
+      printBanner("render");
+      console.log(`  ${c.dim}●${c.reset} Rendering ${c.bold}${basename(projectDir)}${c.reset} ${c.dim}via WebGL2 + Chromium...${c.reset}`);
+      const result = await renderComposition({
+        projectDir,
+        runtimeJsPath: RUNTIME_JS_PATH,
+        outPath: opts.output,
+        format: opts.format,
+        scale: opts.scale,
+        quality: opts.quality,
+        slices: opts.slices,
+        cwd: process.cwd(),
+      });
+      console.log(`  ${c.green}✓${c.reset} Exported in ${c.amber}${formatMs(result.durationMs)}${c.reset}`);
+      if (result.paths && result.paths.length > 1) {
+        console.log(`    ${c.dim}slices${c.reset}  ${result.paths.length} frames (${result.width} × ${result.height} px each)`);
+        for (const p of result.paths) {
+          console.log(`      ${c.dim}→${c.reset} ${p}`);
+        }
+      } else {
+        console.log(`    ${c.dim}output${c.reset}  ${result.path}`);
+        console.log(`    ${c.dim}size${c.reset}    ${result.width} × ${result.height} px`);
+      }
+      console.log("");
+    }
+  );
 
 program
   .command("studio")

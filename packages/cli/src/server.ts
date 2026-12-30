@@ -22,10 +22,13 @@ export interface RenderRequest {
   format?: "png" | "jpg" | "webp";
   scale?: number;
   quality?: number;
+  slices?: number;
+  cwd?: string;
 }
 
 export interface RenderResult {
   path: string;
+  paths?: string[];
   width: number;
   height: number;
   durationMs: number;

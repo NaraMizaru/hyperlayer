@@ -1,8 +1,15 @@
 import { chromium } from "playwright-core";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { parseProjectConfig } from "@hyperlayer/core";
+import { dirname, extname, join, resolve } from "node:path";
+import { parseProjectConfig, type SlicesConfig } from "@hyperlayer/core";
 import { createStudioServer, type RenderRequest, type RenderResult } from "./server";
+
+export interface SliceRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 const SYSTEM_CHROME_PATHS = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -11,6 +18,47 @@ const SYSTEM_CHROME_PATHS = [
   "/usr/bin/chromium",
   "/usr/bin/chromium-browser",
 ];
+
+export function resolveOutputPath(options: {
+  projectDir: string;
+  configOutPath: string;
+  cliOutPath?: string;
+  cwd?: string;
+}): string {
+  if (options.cliOutPath) {
+    return resolve(options.cwd ?? process.cwd(), options.cliOutPath);
+  }
+  return resolve(options.projectDir, options.configOutPath);
+}
+
+export function computeSliceRects(
+  canvasWidth: number,
+  canvasHeight: number,
+  slices: SlicesConfig
+): SliceRect[] {
+  const count = Math.max(1, slices.count);
+  const rects: SliceRect[] = [];
+  if (slices.direction === "vertical") {
+    const sliceH = Math.floor(canvasHeight / count);
+    for (let i = 0; i < count; i++) {
+      rects.push({ x: 0, y: i * sliceH, width: canvasWidth, height: sliceH });
+    }
+  } else {
+    const sliceW = Math.floor(canvasWidth / count);
+    for (let i = 0; i < count; i++) {
+      rects.push({ x: i * sliceW, y: 0, width: sliceW, height: canvasHeight });
+    }
+  }
+  return rects;
+}
+
+export function formatSlicePath(baseOutPath: string, index: number, total: number): string {
+  const ext = extname(baseOutPath);
+  const stem = ext ? baseOutPath.slice(0, -ext.length) : baseOutPath;
+  const pad = Math.max(2, String(total).length);
+  const num = String(index + 1).padStart(pad, "0");
+  return `${stem}-${num}${ext}`;
+}
 
 export function findChromiumExecutable(): string | undefined {
   for (const p of SYSTEM_CHROME_PATHS) {
@@ -39,7 +87,19 @@ export async function renderComposition(
   const format = options.format ?? config.output.format;
   const scale = options.scale ?? config.canvas.scale;
   const quality = options.quality ?? config.output.quality;
-  const outPath = resolve(projectDir, options.outPath ?? config.output.path);
+  const outPath = resolveOutputPath({
+    projectDir,
+    configOutPath: config.output.path,
+    cliOutPath: options.outPath,
+    cwd: options.cwd,
+  });
+
+  const effectiveSlices: SlicesConfig | undefined =
+    options.slices && options.slices > 1
+      ? { count: options.slices, direction: config.output.slices?.direction ?? "horizontal" }
+      : config.output.slices && config.output.slices.count > 1
+      ? config.output.slices
+      : undefined;
 
   const executablePath = findChromiumExecutable();
   if (!executablePath) {
@@ -94,6 +154,30 @@ export async function renderComposition(
 
     mkdirSync(dirname(outPath), { recursive: true });
     const pwType = format === "png" ? "png" : "jpeg";
+
+    if (effectiveSlices) {
+      const rects = computeSliceRects(config.canvas.width, config.canvas.height, effectiveSlices);
+      const written: string[] = [];
+      for (let i = 0; i < rects.length; i++) {
+        const slicePath = formatSlicePath(outPath, i, rects.length);
+        await page.screenshot({
+          path: slicePath,
+          type: pwType,
+          quality: pwType === "jpeg" ? quality : undefined,
+          clip: rects[i],
+        });
+        written.push(slicePath);
+      }
+      const durationMs = Math.round(performance.now() - start);
+      return {
+        path: written[0],
+        paths: written,
+        width: Math.round(rects[0].width * scale),
+        height: Math.round(rects[0].height * scale),
+        durationMs,
+      };
+    }
+
     await page.screenshot({
       path: outPath,
       type: pwType,
