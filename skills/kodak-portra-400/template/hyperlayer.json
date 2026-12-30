@@ -1,0 +1,27 @@
+{
+  "name": "kodak-portra-400-sheet",
+  "canvas": {
+    "width": 1200,
+    "height": 1100,
+    "scale": 2,
+    "background": "#ffffff"
+  },
+  "output": {
+    "format": "png",
+    "quality": 95,
+    "path": "out/kodak-sheet.png"
+  },
+  "photos": {
+    "strip-15": { "grade": { "preset": "portra-400" } },
+    "strip-16": { "grade": { "preset": "portra-400" } },
+    "strip-17": { "grade": { "preset": "portra-400" } },
+    "strip-18": { "grade": { "preset": "portra-400" } },
+    "mid-top-l": { "grade": { "preset": "portra-400" } },
+    "mid-top-r": { "grade": { "preset": "portra-400" } },
+    "mid-hero": { "grade": { "preset": "portra-400" } },
+    "mid-bot-1": { "grade": { "preset": "portra-400" } },
+    "mid-bot-2": { "grade": { "preset": "portra-400" } },
+    "right-top": { "grade": { "preset": "portra-400" } },
+    "right-hero": { "grade": { "preset": "portra-400" } }
+  }
+}

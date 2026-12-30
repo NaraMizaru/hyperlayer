@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kodak Portra 400 Contact Sheet</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="sheet">
+      <!-- Left Column: Vertical 35mm Film Strip -->
+      <section class="film-strip">
+        <div class="sprocket-col left-rail">
+          <div class="edge-label-vert">15</div>
+          <div class="barcode"></div>
+          <div class="edge-label-vert">15A</div>
+          <div class="barcode"></div>
+          <div class="edge-label-vert">16</div>
+          <div class="barcode"></div>
+          <div class="edge-label-vert">16A</div>
+          <div class="barcode"></div>
+          <div class="edge-label-vert">17</div>
+          <div class="barcode"></div>
+          <div class="edge-label-vert">17A</div>
+          <div class="barcode"></div>
+          <div class="edge-label-vert">18</div>
+          <div class="barcode"></div>
+          <div class="edge-label-vert">18A</div>
+        </div>
+
+        <div class="strip-frames">
+          <div class="strip-cell"><hl-photo id="strip-15" src="assets/01.jpg" data-preset="portra-400"></hl-photo></div>
+          <div class="strip-cell"><hl-photo id="strip-16" src="assets/02.jpg" data-preset="portra-400"></hl-photo></div>
+          <div class="strip-cell"><hl-photo id="strip-17" src="assets/03.jpg" data-preset="portra-400"></hl-photo></div>
+          <div class="strip-cell"><hl-photo id="strip-18" src="assets/04.jpg" data-preset="portra-400"></hl-photo></div>
+        </div>
+
+        <div class="sprocket-col right-rail">
+          <div class="edge-label-vert">15</div>
+          <div class="edge-label-vert amber">KODAK PORTRA 400</div>
+          <div class="edge-label-vert">▸ 3</div>
+          <div class="edge-label-vert">16</div>
+          <div class="edge-label-vert amber">KODAK PORTRA 400</div>
+          <div class="edge-label-vert">17</div>
+          <div class="edge-label-vert amber">KODAK PORTRA 400</div>
+          <div class="edge-label-vert">18</div>
+          <div class="edge-label-vert amber">KODAK PORTRA 400</div>
+        </div>
+      </section>
+
+      <!-- Middle Column: Mixed 120 Medium-Format Grid -->
+      <section class="mid-col">
+        <div class="mid-top">
+          <div class="frame-cell"><hl-photo id="mid-top-l" src="assets/05.jpg" data-preset="portra-400"></hl-photo></div>
+          <div class="frame-cell"><hl-photo id="mid-top-r" src="assets/06.jpg" data-preset="portra-400"></hl-photo></div>
+        </div>
+
+        <div class="mid-hero frame-cell">
+          <hl-photo id="mid-hero" src="assets/07.jpg" data-preset="portra-400"></hl-photo>
+        </div>
+
+        <div class="mid-bottom">
+          <div class="mf-frame">
+            <div class="mf-header">
+              <span>KODAK PORTRA 400</span>
+              <span>50</span>
+            </div>
+            <div class="mf-sub">1000 F 6.5 &nbsp;&nbsp; M &nbsp;&nbsp; V545-90/4.5 120</div>
+            <hl-photo id="mid-bot-1" src="assets/08.jpg" data-preset="portra-400"></hl-photo>
+          </div>
+
+          <div class="mf-frame">
+            <div class="mf-header">
+              <span>KODAK PORTRA 400</span>
+              <span>52</span>
+            </div>
+            <div class="mf-sub">1000 F 6.5 &nbsp;&nbsp; M &nbsp;&nbsp; V545-90/4.5 120</div>
+            <hl-photo id="mid-bot-2" src="assets/09.jpg" data-preset="portra-400"></hl-photo>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Tall Vertical + Hero Close-up -->
+      <section class="right-col">
+        <div class="right-top">
+          <div class="rebate-vert">
+            <span>400</span>
+            <span>1000 F 6.5</span>
+            <span>M &nbsp; V545-90/4.5 120</span>
+            <span>44</span>
+            <span class="amber">KODAK P</span>
+          </div>
+          <div class="frame-cell flex-1">
+            <hl-photo id="right-top" src="assets/10.jpg" data-preset="portra-400"></hl-photo>
+          </div>
+        </div>
+
+        <div class="right-bottom">
+          <div class="frame-cell flex-1">
+            <hl-photo id="right-hero" src="assets/11.jpg" data-preset="portra-400"></hl-photo>
+          </div>
+          <div class="rebate-vert">
+            <span>1000 F 6.5</span>
+            <span>M</span>
+            <span>V545-90/4.5 120</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
