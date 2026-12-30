@@ -293,7 +293,7 @@ export function startStudioHttpServer(
   const wsUnsubs = new WeakMap<object, () => void>();
 
   const server = Bun.serve({
-    port: options.port ?? 4173,
+    port: options.port ?? 5768,
     hostname: options.hostname ?? "127.0.0.1",
     fetch(req, srv) {
       const url = new URL(req.url);

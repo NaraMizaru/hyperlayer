@@ -11,11 +11,11 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/api": "http://127.0.0.1:4173",
-      "/composition": "http://127.0.0.1:4173",
-      "/__hyperlayer": "http://127.0.0.1:4173",
+      "/api": "http://127.0.0.1:5768",
+      "/composition": "http://127.0.0.1:5768",
+      "/__hyperlayer": "http://127.0.0.1:5768",
       "/ws": {
-        target: "ws://127.0.0.1:4173",
+        target: "ws://127.0.0.1:5768",
         ws: true,
       },
     },

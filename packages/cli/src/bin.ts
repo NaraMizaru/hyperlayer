@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { Command } from "commander";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startStudioHttpServer } from "./server";
 import { renderComposition } from "./render";
@@ -19,6 +19,28 @@ const REPO_ROOT = resolve(__dirname, "../../..");
 const RUNTIME_JS_PATH = join(REPO_ROOT, "packages/core/dist/hyperlayer-runtime.js");
 const STUDIO_DIST_DIR = join(REPO_ROOT, "packages/studio/dist");
 const REPO_SKILLS_DIR = join(REPO_ROOT, "skills");
+const DEFAULT_STUDIO_PORT = 5768;
+
+const USE_COLOR = !process.env.NO_COLOR && Boolean(process.stdout.isTTY);
+const c = {
+  reset: USE_COLOR ? "\x1b[0m" : "",
+  bold: USE_COLOR ? "\x1b[1m" : "",
+  dim: USE_COLOR ? "\x1b[2m" : "",
+  amber: USE_COLOR ? "\x1b[38;5;214m" : "",
+  green: USE_COLOR ? "\x1b[38;5;78m" : "",
+  cyan: USE_COLOR ? "\x1b[38;5;117m" : "",
+  red: USE_COLOR ? "\x1b[38;5;203m" : "",
+};
+
+function printBanner(subtitle: string): void {
+  console.log("");
+  console.log(`  ${c.amber}${c.bold}◆ HYPERLAYER${c.reset} ${c.dim}v0.1.0${c.reset}  ${c.dim}·${c.reset}  ${subtitle}`);
+  console.log("");
+}
+
+function formatMs(ms: number): string {
+  return ms >= 1000 ? `${(ms / 1000).toFixed(2)}s` : `${ms}ms`;
+}
 
 const TARGET_HELP = `Agent skill target(s): auto | all | ${Object.keys(AGENT_SKILL_TARGETS).join(" | ")} (comma-separated allowed)`;
 
@@ -36,6 +58,7 @@ program
   .option("--no-agent-skills", "Skip installing skills into .claude/skills and .agents/skills")
   .action((dir: string, opts: { skill?: string; target: string; agentSkills: boolean }) => {
     const target = resolve(dir);
+    printBanner("init");
     if (opts.skill) {
       const res = initProjectFromSkill({
         targetDir: target,
@@ -44,15 +67,11 @@ program
         agentTarget: opts.target,
         installAgentSkills: opts.agentSkills,
       });
-      if (res.usedTemplate) {
-        console.log(`Initialized HyperLayer project from skill template "${res.skillName}" at ${target}`);
-      } else {
-        console.log(
-          `Initialized HyperLayer project with reference/guideline skill "${res.skillName}" (no static template) at ${target}`
-        );
-      }
+      const modeLabel = res.usedTemplate ? "template" : "reference/guideline";
+      console.log(`  ${c.green}✓${c.reset} Created ${c.bold}${basename(target)}${c.reset} from skill ${c.amber}${res.skillName}${c.reset} ${c.dim}(${modeLabel})${c.reset}`);
+      console.log(`    ${c.dim}path${c.reset}    ${target}`);
       if (res.installedSkillDirs.length > 0) {
-        console.log(`Installed agent skills to:\n  - ${res.installedSkillDirs.join("\n  - ")}`);
+        console.log(`    ${c.dim}skills${c.reset}  ${res.installedSkillDirs.map((d) => d.replace(target + "/", "")).join(c.dim + ", " + c.reset)}`);
       }
     } else {
       initBlankProject(target, {
@@ -60,8 +79,14 @@ program
         agentTarget: opts.target,
         installAgentSkills: opts.agentSkills,
       });
-      console.log(`Initialized blank HyperLayer project at ${target}`);
+      console.log(`  ${c.green}✓${c.reset} Created blank project ${c.bold}${basename(target)}${c.reset}`);
+      console.log(`    ${c.dim}path${c.reset}    ${target}`);
     }
+    console.log("");
+    console.log(`  ${c.dim}Next:${c.reset}`);
+    console.log(`    ${c.cyan}hyperlayer studio ${dir}${c.reset}   ${c.dim}open interactive preview${c.reset}`);
+    console.log(`    ${c.cyan}hyperlayer render ${dir}${c.reset}   ${c.dim}export final image${c.reset}`);
+    console.log("");
   });
 
 program
@@ -72,21 +97,27 @@ program
   .option("--scale <num>", "Device pixel scale", (v) => Number(v))
   .option("--quality <num>", "JPEG/WebP quality (1-100)", (v) => Number(v))
   .action(async (dir: string, opts: { output?: string; format?: "png" | "jpg" | "webp"; scale?: number; quality?: number }) => {
+    const projectDir = resolve(dir);
+    printBanner("render");
+    console.log(`  ${c.dim}●${c.reset} Rendering ${c.bold}${basename(projectDir)}${c.reset} ${c.dim}via WebGL2 + Chromium...${c.reset}`);
     const result = await renderComposition({
-      projectDir: resolve(dir),
+      projectDir,
       runtimeJsPath: RUNTIME_JS_PATH,
       outPath: opts.output,
       format: opts.format,
       scale: opts.scale,
       quality: opts.quality,
     });
-    console.log(`Rendered ${result.path} (${result.width}x${result.height}) in ${result.durationMs}ms`);
+    console.log(`  ${c.green}✓${c.reset} Exported in ${c.amber}${formatMs(result.durationMs)}${c.reset}`);
+    console.log(`    ${c.dim}output${c.reset}  ${result.path}`);
+    console.log(`    ${c.dim}size${c.reset}    ${result.width} × ${result.height} px`);
+    console.log("");
   });
 
 program
   .command("studio")
   .argument("[dir]", "Project directory", ".")
-  .option("-p, --port <port>", "Local port", (v) => Number(v), 4173)
+  .option("-p, --port <port>", "Local port", (v) => Number(v), DEFAULT_STUDIO_PORT)
   .option("--no-open", "Do not auto-open browser")
   .action((dir: string, opts: { port: number; open: boolean }) => {
     const projectDir = resolve(dir);
@@ -99,18 +130,30 @@ program
     });
 
     const url = `http://127.0.0.1:${server.port}`;
-    console.log(`HyperLayer Studio running at ${url} (project: ${projectDir})`);
+    console.log("");
+    console.log(`  ${c.amber}${c.bold}◆ HYPERLAYER STUDIO${c.reset}  ${c.dim}v0.1.0${c.reset}`);
+    console.log(`  ${c.dim}────────────────────────────────────────────${c.reset}`);
+    console.log(`  ${c.green}➜${c.reset}  ${c.bold}Local${c.reset}    ${c.cyan}${url}${c.reset}`);
+    console.log(`  ${c.dim}➜${c.reset}  ${c.bold}Project${c.reset}  ${basename(projectDir)} ${c.dim}(${projectDir})${c.reset}`);
+    console.log(`  ${c.dim}➜${c.reset}  ${c.bold}Reload${c.reset}   WebSocket live-reload active`);
+    console.log(`  ${c.dim}────────────────────────────────────────────${c.reset}`);
+    console.log(`  ${c.dim}Tips: hold ${c.reset}Space${c.dim} for Before/After · ${c.reset}Ctrl+C${c.dim} to stop${c.reset}`);
+    console.log("");
   });
 
 const skillCmd = program.command("skill").description("Manage built-in and custom HyperLayer design skills");
 
 skillCmd.command("list").action(() => {
+  printBanner("skills");
   const skills = listSkills(REPO_SKILLS_DIR);
   if (skills.length === 0) {
-    console.log("No built-in skills found.");
+    console.log(`  ${c.dim}No built-in skills found.${c.reset}\n`);
     return;
   }
-  for (const name of skills) console.log(name);
+  for (const name of skills) {
+    console.log(`  ${c.amber}•${c.reset} ${c.bold}${name}${c.reset}`);
+  }
+  console.log("");
 });
 
 skillCmd
@@ -123,12 +166,15 @@ skillCmd
     const source = findSkillDocFile(builtInPath) ? builtInPath : resolve(nameOrPath);
     const baseDir = opts.global ? homedir() : process.cwd();
     const installed = installSkillToTargets({ source, baseDir, target: opts.target });
-    console.log(
-      `Installed skill "${installed.name}" to:\n  - ${installed.destinations.join("\n  - ")}`
-    );
+    printBanner("skill add");
+    console.log(`  ${c.green}✓${c.reset} Installed ${c.amber}${c.bold}${installed.name}${c.reset}`);
+    for (const dest of installed.destinations) {
+      console.log(`    ${c.dim}→${c.reset} ${dest}`);
+    }
+    console.log("");
   });
 
 program.parseAsync(process.argv).catch((err) => {
-  console.error(err instanceof Error ? err.message : String(err));
+  console.error(`\n  ${c.red}✗${c.reset} ${err instanceof Error ? err.message : String(err)}\n`);
   process.exit(1);
 });
