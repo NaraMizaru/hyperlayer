@@ -5,6 +5,10 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startStudioHttpServer } from "./server";
 import { renderComposition } from "./render";
+import { lintProject, type LintReport } from "./lint";
+import { checkProject } from "./check";
+import { addBlockToProject, listBlocks } from "./blocks";
+import { compareImages } from "./compare";
 import {
   AGENT_SKILL_TARGETS,
   findSkillDocFile,
@@ -19,6 +23,7 @@ const REPO_ROOT = resolve(__dirname, "../../..");
 const RUNTIME_JS_PATH = join(REPO_ROOT, "packages/core/dist/hyperlayer-runtime.js");
 const STUDIO_DIST_DIR = join(REPO_ROOT, "packages/studio/dist");
 const REPO_SKILLS_DIR = join(REPO_ROOT, "skills");
+const REPO_BLOCKS_DIR = join(REPO_ROOT, "blocks");
 const DEFAULT_STUDIO_PORT = 5768;
 
 const USE_COLOR = !process.env.NO_COLOR && Boolean(process.stdout.isTTY);
@@ -34,7 +39,7 @@ const c = {
 
 function printBanner(subtitle: string): void {
   console.log("");
-  console.log(`  ${c.amber}${c.bold}◆ HYPERLAYER${c.reset} ${c.dim}v0.1.0${c.reset}  ${c.dim}·${c.reset}  ${subtitle}`);
+  console.log(`  ${c.amber}${c.bold}◆ HYPERLAYER${c.reset} ${c.dim}v0.3.0${c.reset}  ${c.dim}·${c.reset}  ${subtitle}`);
   console.log("");
 }
 
@@ -42,13 +47,37 @@ function formatMs(ms: number): string {
   return ms >= 1000 ? `${(ms / 1000).toFixed(2)}s` : `${ms}ms`;
 }
 
+function printReport(label: string, report: LintReport, asJson: boolean): void {
+  if (asJson) {
+    console.log(JSON.stringify(report, null, 2));
+    if (!report.ok) process.exit(1);
+    return;
+  }
+  printBanner(label);
+  if (report.issues.length === 0) {
+    console.log(`  ${c.green}✓${c.reset} No issues found.`);
+    console.log("");
+    return;
+  }
+  for (const issue of report.issues) {
+    const icon = issue.severity === "error" ? `${c.red}✗${c.reset}` : `${c.amber}!${c.reset}`;
+    const loc = [issue.file, issue.target ? `#${issue.target}` : ""].filter(Boolean).join(" ");
+    console.log(`  ${icon} ${c.bold}${issue.code}${c.reset}${loc ? ` ${c.dim}(${loc})${c.reset}` : ""}`);
+    console.log(`    ${issue.message}`);
+  }
+  console.log("");
+  console.log(`  ${report.ok ? c.green : c.red}${report.errors} error(s)${c.reset}, ${c.amber}${report.warnings} warning(s)${c.reset}`);
+  console.log("");
+  if (!report.ok) process.exit(1);
+}
+
 const TARGET_HELP = `Agent skill target(s): auto | all | ${Object.keys(AGENT_SKILL_TARGETS).join(" | ")} (comma-separated allowed)`;
 
 const program = new Command();
 program
   .name("hyperlayer")
-  .description("Image-as-code engine with WebGL2 color grading, Studio preview, and agent skills")
-  .version("0.1.0");
+  .description("Image-as-code engine with WebGL2 color grading, Studio preview, blocks, and agent skills")
+  .version("0.3.0");
 
 program
   .command("init")
@@ -86,6 +115,95 @@ program
     console.log(`  ${c.dim}Next:${c.reset}`);
     console.log(`    ${c.cyan}hyperlayer studio ${dir}${c.reset}   ${c.dim}open interactive preview${c.reset}`);
     console.log(`    ${c.cyan}hyperlayer render ${dir}${c.reset}   ${c.dim}export final image${c.reset}`);
+    console.log("");
+  });
+
+program
+  .command("lint")
+  .argument("[dir]", "Project directory", ".")
+  .option("--json", "Output structured JSON report", false)
+  .action((dir: string, opts: { json: boolean }) => {
+    const report = lintProject(resolve(dir));
+    printReport("lint", report, opts.json);
+  });
+
+program
+  .command("check")
+  .argument("[dir]", "Project directory", ".")
+  .option("--json", "Output structured JSON report", false)
+  .action(async (dir: string, opts: { json: boolean }) => {
+    const report = await checkProject({
+      projectDir: resolve(dir),
+      runtimeJsPath: RUNTIME_JS_PATH,
+    });
+    printReport("check", report, opts.json);
+  });
+
+program
+  .command("catalog")
+  .option("-q, --query <text>", "Filter blocks by name, tag, or description")
+  .option("--json", "Output JSON array", false)
+  .action((opts: { query?: string; json: boolean }) => {
+    const blocks = listBlocks(REPO_BLOCKS_DIR, opts.query);
+    if (opts.json) {
+      console.log(JSON.stringify(blocks, null, 2));
+      return;
+    }
+    printBanner("catalog");
+    if (blocks.length === 0) {
+      console.log(`  ${c.dim}No matching blocks found.${c.reset}\n`);
+      return;
+    }
+    for (const b of blocks) {
+      console.log(`  ${c.amber}•${c.reset} ${c.bold}${b.name}${c.reset}  ${c.dim}[${b.tags.join(", ")}]${c.reset}`);
+      console.log(`    ${c.dim}${b.description}${c.reset}`);
+    }
+    console.log("");
+  });
+
+program
+  .command("add")
+  .argument("<block>", "Block name from `hyperlayer catalog`")
+  .argument("[dir]", "Target project directory", ".")
+  .action((block: string, dir: string) => {
+    const res = addBlockToProject({
+      blockName: block,
+      blocksDir: REPO_BLOCKS_DIR,
+      projectDir: resolve(dir),
+    });
+    printBanner("add");
+    console.log(`  ${c.green}✓${c.reset} Added block ${c.amber}${c.bold}${res.name}${c.reset}`);
+    console.log(`    ${c.dim}css${c.reset}     ${res.cssPath}`);
+    console.log(`    ${c.dim}html${c.reset}    ${res.htmlPath}`);
+    console.log("");
+    console.log(`  ${c.dim}Include in index.html:${c.reset}`);
+    console.log(`    ${c.cyan}${res.linkTag}${c.reset}`);
+    console.log("");
+  });
+
+program
+  .command("compare")
+  .argument("<imageA>", "First image path (baseline / reference)")
+  .argument("<imageB>", "Second image path (candidate / render)")
+  .option("-o, --output <path>", "Diff PNG output path", "out/compare.png")
+  .option("--threshold <num>", "RGB channel diff threshold (0-255)", (v) => Number(v), 12)
+  .option("--json", "Output structured JSON report", false)
+  .action(async (imageA: string, imageB: string, opts: { output: string; threshold: number; json: boolean }) => {
+    const result = await compareImages({
+      imageA,
+      imageB,
+      outPath: opts.output,
+      threshold: opts.threshold,
+      cwd: process.cwd(),
+    });
+    if (opts.json) {
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+    printBanner("compare");
+    console.log(`  ${c.green}✓${c.reset} Similarity ${c.amber}${c.bold}${result.similarityPercent}%${c.reset} ${c.dim}(diff: ${result.diffPercent}%)${c.reset}`);
+    console.log(`    ${c.dim}output${c.reset}  ${result.outPath}`);
+    console.log(`    ${c.dim}size${c.reset}    ${result.width} × ${result.height} px (3-panel A | B | Diff)`);
     console.log("");
   });
 
@@ -146,13 +264,13 @@ program
 
     const url = `http://127.0.0.1:${server.port}`;
     console.log("");
-    console.log(`  ${c.amber}${c.bold}◆ HYPERLAYER STUDIO${c.reset}  ${c.dim}v0.1.0${c.reset}`);
+    console.log(`  ${c.amber}${c.bold}◆ HYPERLAYER STUDIO${c.reset}  ${c.dim}v0.3.0${c.reset}`);
     console.log(`  ${c.dim}────────────────────────────────────────────${c.reset}`);
     console.log(`  ${c.green}➜${c.reset}  ${c.bold}Local${c.reset}    ${c.cyan}${url}${c.reset}`);
     console.log(`  ${c.dim}➜${c.reset}  ${c.bold}Project${c.reset}  ${basename(projectDir)} ${c.dim}(${projectDir})${c.reset}`);
     console.log(`  ${c.dim}➜${c.reset}  ${c.bold}Reload${c.reset}   WebSocket live-reload active`);
     console.log(`  ${c.dim}────────────────────────────────────────────${c.reset}`);
-    console.log(`  ${c.dim}Tips: hold ${c.reset}Space${c.dim} for Before/After · ${c.reset}Ctrl+C${c.dim} to stop${c.reset}`);
+    console.log(`  ${c.dim}Tips: hold ${c.reset}Space${c.dim} for Before/After · ${c.reset}⌘Z${c.dim} Undo · ${c.reset}Ctrl+C${c.dim} to stop${c.reset}`);
     console.log("");
   });
 
