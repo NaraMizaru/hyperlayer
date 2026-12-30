@@ -29,6 +29,23 @@ describe("lintProject", () => {
     }
   });
 
+  test("ignores <hl-photo> examples inside HTML comments", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hl-lint-comment-"));
+    try {
+      mkdirSync(join(dir, "assets"), { recursive: true });
+      writeFileSync(join(dir, "hyperlayer.json"), JSON.stringify({ name: "blank", canvas: { width: 1080, height: 1080 } }));
+      writeFileSync(
+        join(dir, "index.html"),
+        '<html><body><!-- Add <hl-photo id="hero" src="assets/photo.jpg"></hl-photo> --></body></html>'
+      );
+      const report = lintProject(dir);
+      expect(report.ok).toBe(true);
+      expect(report.errors).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("reports structured MISSING_CONFIG error when hyperlayer.json is missing", () => {
     const dir = mkdtempSync(join(tmpdir(), "hl-lint-nocfg-"));
     try {

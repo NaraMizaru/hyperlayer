@@ -94,7 +94,7 @@ function readConfig(projectDir: string): ProjectConfig {
 function discoverPhotoIds(projectDir: string): string[] {
   const htmlPath = join(projectDir, "index.html");
   if (!existsSync(htmlPath)) return [];
-  const html = readFileSync(htmlPath, "utf8");
+  const html = readFileSync(htmlPath, "utf8").replace(/<!--[\s\S]*?-->/g, "");
   const ids: string[] = [];
   const regex = /<hl-photo\b[^>]*\bid\s*=\s*["']([^"']+)["']/gi;
   let match: RegExpExecArray | null;

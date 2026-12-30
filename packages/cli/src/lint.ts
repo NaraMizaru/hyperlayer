@@ -163,7 +163,7 @@ export function lintProject(projectDir: string): LintReport {
       message: "Missing index.html in project directory.",
     });
   } else {
-    const html = readFileSync(htmlPath, "utf8");
+    const html = readFileSync(htmlPath, "utf8").replace(/<!--[\s\S]*?-->/g, "");
     const tagRe = /<hl-photo\b[^>]*>/gi;
     let match: RegExpExecArray | null;
     while ((match = tagRe.exec(html)) !== null) {
