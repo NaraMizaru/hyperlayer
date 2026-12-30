@@ -1,0 +1,26 @@
+.hl-diecut-sticker {
+  display: inline-flex;
+  flex-direction: column;
+  background: #ffffff;
+  padding: 6px;
+  border: 3px solid #000000;
+  transform: rotate(-6deg);
+  pointer-events: none;
+}
+.hl-sticker-dark {
+  background: #000000;
+  color: #ffffff;
+  font: 900 22px/1 Impact, "Arial Black", sans-serif;
+  letter-spacing: 0.04em;
+  text-align: center;
+  padding: 7px 14px;
+}
+.hl-sticker-light {
+  background: #ffffff;
+  color: #000000;
+  font: 900 12px/1 "Courier New", ui-monospace, monospace;
+  letter-spacing: 0.06em;
+  text-align: center;
+  padding: 5px 14px;
+  border-top: 2px solid #000000;
+}

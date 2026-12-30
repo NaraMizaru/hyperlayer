@@ -1,0 +1,11 @@
+.hl-exif-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 11px/1.2 "Courier New", ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #18181b;
+  border-bottom: 2px solid #18181b;
+  padding-bottom: 5px;
+}

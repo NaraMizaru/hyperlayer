@@ -1,0 +1,5 @@
+{
+  "name": "exif-bar",
+  "description": "Minimal horizontal camera EXIF metadata bar for photo frames.",
+  "tags": ["exif", "metadata", "caption", "editorial"]
+}

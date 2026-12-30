@@ -1,0 +1,24 @@
+.hl-polaroid {
+  background: #fbfaf6;
+  padding: 18px 18px 64px;
+  border: 1px solid #e2dfd5;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.hl-polaroid-window {
+  aspect-ratio: 1 / 1;
+  background: #18181b;
+  overflow: hidden;
+}
+.hl-polaroid-window hl-photo {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.hl-polaroid-caption {
+  text-align: center;
+  font: 600 18px/1.2 "Courier New", ui-monospace, monospace;
+  color: #27272a;
+  letter-spacing: 0.04em;
+}
