@@ -12,6 +12,16 @@ describe("hyperlayer schema & preset resolution", () => {
     expect(cfg.output.format).toBe("png");
     expect(cfg.output.quality).toBe(95);
     expect(cfg.photos).toEqual({});
+    expect(cfg.skills).toEqual([]);
+  });
+
+  test("preserves active skills array in hyperlayer.json", () => {
+    const cfg = parseProjectConfig({
+      name: "zine",
+      canvas: { width: 1080, height: 1350 },
+      skills: ["editorial-zine"],
+    });
+    expect(cfg.skills).toEqual(["editorial-zine"]);
   });
 
   test("rejects crop zoom below 1.0 and x/y outside [-1, 1]", () => {

@@ -52,6 +52,7 @@ export const ProjectConfigSchema = z.object({
   name: z.string().min(1),
   canvas: CanvasSchema,
   output: OutputSchema.default({}),
+  skills: z.array(z.string()).default([]),
   photos: z.record(z.string(), PhotoOverrideSchema).default({}),
 });
 

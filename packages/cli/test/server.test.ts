@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createStudioServer, resolveSafeProjectPath } from "../src/server";
+import { createStudioServer, resolveSafeProjectPath, startStudioHttpServer } from "../src/server";
 
 describe("studio server", () => {
   test("blocks path traversal outside project directory", () => {
@@ -50,6 +50,45 @@ describe("studio server", () => {
       expect(JSON.parse(readFileSync(join(dir, "hyperlayer.json"), "utf8")).name).toBe("updated");
       expect(shouldSuppressWatchEvent("hyperlayer.json")).toBe(true);
       close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("WebSocket /ws upgrades cleanly without ws.data crash and delivers live-reload events", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hl-ws-"));
+    try {
+      writeFileSync(join(dir, "hyperlayer.json"), JSON.stringify({ name: "t", canvas: { width: 400, height: 400 } }));
+      writeFileSync(join(dir, "index.html"), "<html><body></body></html>");
+      const { server, studio } = startStudioHttpServer({
+        port: 0,
+        projectDir: dir,
+        runtimeJsPath: join(dir, "rt.js"),
+      });
+
+      try {
+        const received = await new Promise<string>((resolveMsg, rejectMsg) => {
+          const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
+          const timer = setTimeout(() => rejectMsg(new Error("WS timeout")), 3000);
+          ws.onopen = () => {
+            studio.notifyFileChange("style.css");
+          };
+          ws.onmessage = (ev) => {
+            clearTimeout(timer);
+            ws.close();
+            resolveMsg(String(ev.data));
+          };
+          ws.onerror = (err) => {
+            clearTimeout(timer);
+            rejectMsg(err);
+          };
+        });
+
+        expect(JSON.parse(received)).toEqual({ type: "reload", file: "style.css" });
+      } finally {
+        server.stop(true);
+        studio.close();
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

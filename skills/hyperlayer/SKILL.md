@@ -39,12 +39,16 @@ my-design/
 ></hl-photo>
 ```
 
-## CLI Workflow
+## CLI Workflow & Multi-Agent Skills
 
 ```bash
-hyperlayer init my-design [--skill kodak-portra-400]
+hyperlayer init my-design [--skill <name|path>] [--target auto|all|claude|agents|cursor|windsurf|codex|copilot]
 hyperlayer studio my-design                 # Interactive web preview + grading tools
 hyperlayer render my-design -o out/final.png --scale 2
 hyperlayer skill list
-hyperlayer skill add <name|path> [--global] [--target agents|claude]
+hyperlayer skill add <name|path> [--global] [--target auto|all|claude|agents|cursor|windsurf|codex|copilot]
 ```
+
+- **Multi-agent installation (`--target auto` default)**: installs skills into both `.claude/skills/<name>` (Claude Code) and `.agents/skills/<name>` (Codex, Antigravity, Gemini CLI, Amp, OpenCode, etc.), plus any other existing agent directories (`.cursor`, `.windsurf`, `.codex`, `.github`).
+- **Template-less design skills**: a design skill does NOT need a static `template/` folder. Skills containing only `SKILL.md` (or `skills.md`) + `references/` (and optional `presets/` or `assets/`) work seamlessly with both `hyperlayer init --skill` and `hyperlayer skill add` — read the installed skill's `SKILL.md` and `references/` to compose `index.html`, `style.css`, and `hyperlayer.json` from scratch for the user's photos.
+

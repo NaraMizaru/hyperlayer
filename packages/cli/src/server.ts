@@ -285,3 +285,43 @@ export function createStudioServer(options: StudioServerOptions) {
     },
   };
 }
+
+export function startStudioHttpServer(
+  options: StudioServerOptions & { port?: number; hostname?: string }
+) {
+  const studio = createStudioServer(options);
+  const wsUnsubs = new WeakMap<object, () => void>();
+
+  const server = Bun.serve({
+    port: options.port ?? 4173,
+    hostname: options.hostname ?? "127.0.0.1",
+    fetch(req, srv) {
+      const url = new URL(req.url);
+      if (url.pathname === "/ws" && srv.upgrade(req, { data: {} })) {
+        return undefined;
+      }
+      return studio.app.fetch(req);
+    },
+    websocket: {
+      open(ws) {
+        const unsub = studio.subscribeWs((msg) => {
+          try {
+            ws.send(msg);
+          } catch {
+            unsub();
+          }
+        });
+        wsUnsubs.set(ws, unsub);
+      },
+      close(ws) {
+        wsUnsubs.get(ws)?.();
+        wsUnsubs.delete(ws);
+      },
+      message() {
+        // Read-only live-reload channel.
+      },
+    },
+  });
+
+  return { server, studio };
+}
