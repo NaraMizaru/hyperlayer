@@ -1,7 +1,7 @@
 # HyperLayer — Design Document
 
 **Date:** 2026-12-30  
-**Status:** Draft (awaiting builder check & user approval)
+**Status:** Implemented (v0.1.0)
 
 ---
 

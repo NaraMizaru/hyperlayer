@@ -1,7 +1,7 @@
 # HyperLayer v0.2 — Design Spec
 
 **Date:** 2026-12-30  
-**Status:** Saved for next implementation session
+**Status:** Implemented (v0.2.0)
 
 ---
 
